@@ -225,6 +225,9 @@ function Welcome({ onSubmit, busy }: { onSubmit: (value: string) => void; busy: 
           placeholder="粘贴或输入一段对话。开发和测试请仅使用合成数据。"
           rows={7}
         />
+        {window.anna && <p className="panel-description">
+          提取会消耗 Anna 模型额度。短对话实测参考：同一合成样本在 Gemini 3 Flash Preview 上约 0.104–0.110 Anna Host 计量单位／次。实际用量取决于模型和输入输出，不是账单报价。
+        </p>}
         <div className="input-footer">
           <span>{conversation.trim().length} 个字符</span>
           <button

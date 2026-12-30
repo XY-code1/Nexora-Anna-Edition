@@ -56,3 +56,14 @@ it("rejects an in-flight extraction after deletion instead of restoring data", a
   expect(await context("Old")).toEqual([]);
   expect(storage.set).not.toHaveBeenCalled();
 });
+
+it("finds authorized summaries when English terms touch Chinese characters", async () => {
+  setup();
+  await addCandidates([{title:"学习目标", content:"用户正在学习Python", summary:"用户有Python学习计划"}]);
+  const [record] = await list();
+  await transition(record.id, "confirm");
+  await access(record.id, "summary-only");
+  expect(await context("Python AI Agent 技术说明")).toEqual([
+    {memoryId:record.id,text:"用户有Python学习计划",disclosure:"summary"},
+  ]);
+});
