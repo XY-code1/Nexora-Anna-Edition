@@ -335,6 +335,21 @@ function Privacy({ items, onDelete }: { items: Memory[]; onDelete: () => Promise
   const [deleting, setDeleting] = useState(false);
   const [task, setTask] = useState("");
   const [preview, setPreview] = useState("");
+  const [previewPending, setPreviewPending] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+
+  async function runPreview() {
+    setPreview("");
+    setPreviewError("");
+    setPreviewPending(true);
+    try {
+      setPreview(JSON.stringify(await context(task), null, 2));
+    } catch (error) {
+      setPreviewError(error instanceof StorageConflict ? conflictMessage : "无法读取或记录授权预览，请稍后重试。");
+    } finally {
+      setPreviewPending(false);
+    }
+  }
   const confirmedCount = items.filter((item) => item.status === "confirmed").length;
   const authorizedCount = items.filter((item) => item.status === "confirmed" && (item.aiAccess === "allowed" || item.aiAccess === "summary-only")).length;
 
@@ -368,8 +383,9 @@ function Privacy({ items, onDelete }: { items: Memory[]; onDelete: () => Promise
           <label htmlFor="task-input">当前任务</label>
           <div className="context-input-row">
             <input id="task-input" value={task} onChange={(event) => setTask(event.target.value)} placeholder="例如：帮我规划 Python 学习" />
-            <button className="button button-primary" type="button" disabled={!task.trim()} onClick={async () => setPreview(JSON.stringify(await context(task), null, 2))}>生成预览</button>
+            <button className="button button-primary" type="button" disabled={previewPending || !task.trim()} onClick={runPreview}>{previewPending ? "正在生成…" : "生成预览"}</button>
           </div>
+          {previewError && <p role="alert">{previewError}</p>}
           <pre className={preview ? "context-preview" : "context-preview is-empty"}>{preview || "尚未生成。未授权的记忆不会出现在这里。"}</pre>
         </article>
       </div>
