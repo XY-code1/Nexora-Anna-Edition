@@ -3,8 +3,10 @@ import type { AccessLevel, Memory } from "../../domain/memory";
 import { extractCandidates } from "../services/anna-llm";
 import { access, addCandidates, context, deleteAll, exportAll, list, transition } from "../services/memory-api";
 
+import { StorageConflict, conflictMessage } from "../services/anna-storage";
+
 type Page = "Dashboard" | "Welcome" | "Review" | "Library" | "Privacy";
-type Toast = { message: string; tone: "success" | "error" } | null;
+type Toast = { message: string; tone: "success" | "error"; conflict?: boolean } | null;
 
 const NAV_ITEMS: Array<{ id: Page; number: string; label: string }> = [
   { id: "Dashboard", number: "00", label: "概览" },
@@ -38,7 +40,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toast.conflict) return;
     const timer = window.setTimeout(() => setToast(null), 4200);
     return () => window.clearTimeout(timer);
   }, [toast]);
@@ -55,29 +57,29 @@ export function App() {
         tone: "success",
       });
     } catch (error) {
-      setToast({ message: `候选提取失败：${errorMessage(error)}`, tone: "error" });
+      setToast(error instanceof StorageConflict ? { message: conflictMessage, tone: "error", conflict: true } : { message: `候选提取失败：${errorMessage(error)}`, tone: "error" });
     } finally {
       setBusy(false);
     }
   }
 
-  async function act(id: string, action: "confirm" | "reject", patch?: Partial<Memory>) {
+  async function act(id: string, action: "confirm" | "reject", patch?: Partial<Memory>, expectedRevision?: number) {
     try {
-      await transition(id, action, patch);
+      await transition(id, action, patch, expectedRevision);
       await refresh();
       setToast({ message: action === "confirm" ? "记忆已确认并保存。" : "候选记忆已拒绝。", tone: "success" });
     } catch (error) {
-      setToast({ message: `操作失败：${errorMessage(error)}`, tone: "error" });
+      setToast(error instanceof StorageConflict ? { message: conflictMessage, tone: "error", conflict: true } : { message: `操作失败：${errorMessage(error)}`, tone: "error" });
     }
   }
 
-  async function setLevel(id: string, level: AccessLevel) {
+  async function setLevel(id: string, level: AccessLevel, expectedRevision?: number) {
     try {
-      await access(id, level);
+      await access(id, level, expectedRevision);
       await refresh();
       setToast({ message: "访问权限已更新。", tone: "success" });
     } catch (error) {
-      setToast({ message: `权限更新失败：${errorMessage(error)}`, tone: "error" });
+      setToast(error instanceof StorageConflict ? { message: conflictMessage, tone: "error", conflict: true } : { message: `权限更新失败：${errorMessage(error)}`, tone: "error" });
     }
   }
 
@@ -115,7 +117,10 @@ export function App() {
       {toast && (
         <div className={`toast toast-${toast.tone}`} role={toast.tone === "error" ? "alert" : "status"}>
           <span aria-hidden="true">{toast.tone === "error" ? "!" : "✓"}</span>
-          {toast.message}
+          <div>{toast.message}{toast.conflict && <button type="button" className="button button-secondary" onClick={async () => {
+            try { await refresh(); setToast({ message: "已刷新。请核对最新记录后再操作。", tone: "success" }); }
+            catch { setToast({ message: "刷新失败，请重试。", tone: "error", conflict: true }); }
+          }}>刷新记忆</button>}</div>
           <button type="button" onClick={() => setToast(null)} aria-label="关闭通知">×</button>
         </div>
       )}
@@ -172,7 +177,7 @@ export function App() {
                 await refresh();
                 setToast({ message: "所有 APS 应用数据已删除。", tone: "success" });
               } catch (error) {
-                setToast({ message: `删除失败：${errorMessage(error)}`, tone: "error" });
+                setToast(error instanceof StorageConflict ? { message: conflictMessage, tone: "error", conflict: true } : { message: `删除失败：${errorMessage(error)}`, tone: "error" });
               }
             }}
           />
@@ -232,7 +237,7 @@ function Welcome({ onSubmit, busy }: { onSubmit: (value: string) => void; busy: 
   );
 }
 
-function Review({ items, onAct, onNext }: { items: Memory[]; onAct: (id: string, action: "confirm" | "reject", patch?: Partial<Memory>) => void; onNext: () => void }) {
+function Review({ items, onAct, onNext }: { items: Memory[]; onAct: (id: string, action: "confirm" | "reject", patch?: Partial<Memory>, expectedRevision?: number) => void; onNext: () => void }) {
   return (
     <section aria-label="审核候选记忆">
       <PageHeading kicker="步骤 02" title="审核候选记忆" description="逐条核对、编辑并决定。AI 无权替你确认长期记忆。" />
@@ -247,7 +252,8 @@ function Review({ items, onAct, onNext }: { items: Memory[]; onAct: (id: string,
   );
 }
 
-function CandidateEditor({ memory, index, onAct }: { memory: Memory; index: number; onAct: (id: string, action: "confirm" | "reject", patch?: Partial<Memory>) => void }) {
+function CandidateEditor({ memory, index, onAct }: { memory: Memory; index: number; onAct: (id: string, action: "confirm" | "reject", patch?: Partial<Memory>, expectedRevision?: number) => void }) {
+  const [draftRevision] = useState(memory.revision);
   const [title, setTitle] = useState(memory.title);
   const [content, setContent] = useState(memory.content);
   const [summary, setSummary] = useState(memory.summary);
@@ -264,14 +270,14 @@ function CandidateEditor({ memory, index, onAct }: { memory: Memory; index: numb
         <label>最小摘要<span className="field-hint">选择“仅摘要”时，Anna 只会看到这里的内容</span><textarea value={summary} onChange={(event) => setSummary(event.target.value)} rows={3} /></label>
       </div>
       <div className="card-actions">
-        <button className="button button-danger-ghost" type="button" onClick={() => onAct(memory.id, "reject")}>拒绝</button>
-        <button className="button button-primary" type="button" onClick={() => onAct(memory.id, "confirm", { title, content, summary })}>确认记忆</button>
+        <button className="button button-danger-ghost" type="button" onClick={() => onAct(memory.id, "reject", undefined, memory.revision)}>拒绝</button>
+        <button className="button button-primary" type="button" onClick={() => onAct(memory.id, "confirm", { title, content, summary }, draftRevision)}>确认记忆</button>
       </div>
     </article>
   );
 }
 
-function Library({ items, onLevel, onEmptyAction }: { items: Memory[]; onLevel: (id: string, level: AccessLevel) => void; onEmptyAction: () => void }) {
+function Library({ items, onLevel, onEmptyAction }: { items: Memory[]; onLevel: (id: string, level: AccessLevel, expectedRevision?: number) => void; onEmptyAction: () => void }) {
   return (
     <section aria-label="记忆库">
       <PageHeading kicker="步骤 03" title="记忆库" description="这里仅展示你已经确认的长期记忆。你可以随时调整 Anna 的读取权限。" />
@@ -296,7 +302,7 @@ function Library({ items, onLevel, onEmptyAction }: { items: Memory[]; onLevel: 
                       key={option.value}
                       type="button"
                       className={memory.aiAccess === option.value ? "is-selected" : ""}
-                      onClick={() => onLevel(memory.id, option.value)}
+                      onClick={() => onLevel(memory.id, option.value, memory.revision)}
                       aria-pressed={memory.aiAccess === option.value}
                     >{option.label}</button>
                   ))}
