@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import type { AccessLevel, Memory } from "../../domain/memory";
-import { extractCandidates } from "../services/anna-llm";
-import { access, addCandidates, context, deleteAll, exportAll, list, transition } from "../services/memory-api";
+import { access, extractAndSave, context, deleteAll, exportAll, list, transition } from "../services/memory-api";
 
 import { StorageConflict, conflictMessage } from "../services/anna-storage";
+
+import type { ExtractionMetrics } from "../services/anna-llm";
 
 type Page = "Dashboard" | "Welcome" | "Review" | "Library" | "Privacy";
 type Toast = { message: string; tone: "success" | "error"; conflict?: boolean } | null;
@@ -30,6 +31,7 @@ export function App() {
   const [connected, setConnected] = useState(false);
   const [page, setPage] = useState<Page>("Dashboard");
   const [memories, setMemories] = useState<Memory[]>([]);
+  const [metrics, setMetrics] = useState<ExtractionMetrics | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
 
@@ -46,10 +48,10 @@ export function App() {
   }, [toast]);
 
   async function submit(conversation: string) {
+    setMetrics(null);
     setBusy(true);
     try {
-      const candidates = await extractCandidates(conversation);
-      await addCandidates(candidates);
+      const candidates = await extractAndSave(conversation, setMetrics);
       await refresh();
       setPage("Review");
       setToast({
@@ -67,7 +69,7 @@ export function App() {
     try {
       await transition(id, action, patch, expectedRevision);
       await refresh();
-      setToast({ message: action === "confirm" ? "记忆已确认并保存。" : "候选记忆已拒绝。", tone: "success" });
+      setToast({ message: action === "confirm" ? "记忆已保存，尚未授权给 Anna。" : "候选记忆已拒绝。", tone: "success" });
     } catch (error) {
       setToast(error instanceof StorageConflict ? { message: conflictMessage, tone: "error", conflict: true } : { message: `操作失败：${errorMessage(error)}`, tone: "error" });
     }
@@ -125,6 +127,12 @@ export function App() {
         </div>
       )}
 
+      {metrics && <p className="panel-description" role="status">
+        最近一次模型调用：{(metrics.elapsedMs / 1000).toFixed(2)} 秒
+        {metrics.model ? ` · ${metrics.model}` : ""}
+        {metrics.quotaConsumed === undefined ? " · Host 未返回用量" : ` · Host 返回用量 ${metrics.quotaConsumed}`}
+      </p>}
+
       <div className="page-stage" key={page}>
         {page === "Dashboard" && (
           <section aria-label="工作台">
@@ -176,8 +184,10 @@ export function App() {
                 await deleteAll();
                 await refresh();
                 setToast({ message: "所有 APS 应用数据已删除。", tone: "success" });
+                return true;
               } catch (error) {
                 setToast(error instanceof StorageConflict ? { message: conflictMessage, tone: "error", conflict: true } : { message: `删除失败：${errorMessage(error)}`, tone: "error" });
+                return false;
               }
             }}
           />
@@ -317,7 +327,9 @@ function Library({ items, onLevel, onEmptyAction }: { items: Memory[]; onLevel: 
   );
 }
 
-function Privacy({ items, onDelete }: { items: Memory[]; onDelete: () => void }) {
+function Privacy({ items, onDelete }: { items: Memory[]; onDelete: () => Promise<boolean> }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [task, setTask] = useState("");
   const [preview, setPreview] = useState("");
   const confirmedCount = items.filter((item) => item.status === "confirmed").length;
@@ -361,7 +373,16 @@ function Privacy({ items, onDelete }: { items: Memory[]; onDelete: () => void })
 
       <article className="danger-zone">
         <div><h2>删除全部数据</h2><p>这会删除此应用在 APS 中保存的全部记忆、权限设置和审计记录。此操作无法撤销。</p></div>
-        <button className="button button-danger" type="button" onClick={() => window.confirm("永久删除全部 APS 应用数据？此操作无法撤销。") && onDelete()}>删除全部数据</button>
+        <button className="button button-danger" type="button" onClick={() => setConfirmDelete(true)} disabled={confirmDelete}>删除全部数据</button>
+        {confirmDelete && <div role="group" aria-label="确认删除">
+          <p>确认永久删除此应用的数据？</p>
+          <button type="button" className="button button-secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>取消</button>
+          <button type="button" className="button button-danger" disabled={deleting} onClick={async () => {
+            setDeleting(true);
+            try { if (await onDelete()) setPreview(""); }
+            finally { setDeleting(false); setConfirmDelete(false); }
+          }}>{deleting ? "正在删除…" : "确认永久删除"}</button>
+        </div>}
       </article>
     </section>
   );
