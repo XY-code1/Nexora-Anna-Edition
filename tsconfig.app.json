@@ -15,6 +15,6 @@
     "noEmit": true,
     "jsx": "react-jsx"
   },
-  "include": ["app", "domain", "tests", "vite.config.ts"]
+  "include": ["app/main.tsx", "app/types/**/*.d.ts", "domain", "tests", "vite.config.ts"]
 }
 

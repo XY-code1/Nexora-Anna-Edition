@@ -3,10 +3,11 @@ import type { AccessLevel, Memory } from "../../domain/memory";
 import { extractCandidates } from "../services/anna-llm";
 import { access, addCandidates, context, deleteAll, exportAll, list, transition } from "../services/memory-api";
 
-type Page = "Welcome" | "Review" | "Library" | "Privacy";
+type Page = "Dashboard" | "Welcome" | "Review" | "Library" | "Privacy";
 type Toast = { message: string; tone: "success" | "error" } | null;
 
 const NAV_ITEMS: Array<{ id: Page; number: string; label: string }> = [
+  { id: "Dashboard", number: "00", label: "概览" },
   { id: "Welcome", number: "01", label: "输入对话" },
   { id: "Review", number: "02", label: "审核候选" },
   { id: "Library", number: "03", label: "记忆库" },
@@ -19,17 +20,18 @@ const ACCESS_OPTIONS: Array<{ value: AccessLevel; label: string; description: st
   { value: "denied", label: "不允许", description: "这条记忆不会进入任何授权上下文" },
 ];
 
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "操作未完成，请稍后重试。";
+function errorMessage(_error: unknown) {
+  return "操作未完成，请稍后重试。";
 }
 
 export function App() {
-  const [page, setPage] = useState<Page>("Welcome");
+  const [connected, setConnected] = useState(false);
+  const [page, setPage] = useState<Page>("Dashboard");
   const [memories, setMemories] = useState<Memory[]>([]);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
 
-  const refresh = async () => setMemories(await list());
+  const refresh = async () => { setMemories(await list()); setConnected(Boolean(window.anna)); };
 
   useEffect(() => {
     refresh().catch((error) => setToast({ message: `读取记忆失败：${errorMessage(error)}`, tone: "error" }));
@@ -83,15 +85,15 @@ export function App() {
     <main className="app-shell">
       <header className="product-bar">
         <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">N</span>
+          <span className="brand-mark" aria-hidden="true">◈</span>
           <div>
             <div className="brand-title">Nexora Memory <span className="edition-badge">Anna Edition</span></div>
             <p>由你确认、由你授权的个人记忆</p>
           </div>
         </div>
-        <div className={`connection-status ${window.anna ? "is-connected" : "is-preview"}`}>
+        <div className={`connection-status ${connected ? "is-connected" : "is-preview"}`}>
           <span aria-hidden="true" />
-          {window.anna ? "APS 已连接" : "开发预览"}
+          {connected ? "APS 已连接" : window.anna ? "APS 未确认" : "开发预览"}
         </div>
       </header>
 
@@ -119,6 +121,33 @@ export function App() {
       )}
 
       <div className="page-stage" key={page}>
+        {page === "Dashboard" && (
+          <section aria-label="工作台">
+            <PageHeading kicker="NEXORA CORE" title="记忆工作台" description="整理你选择的对话，审核候选，并控制 Anna 能读取的内容。" />
+            <div className="workspace-grid">
+              <article className="panel workspace-primary">
+                <h2>从对话提取记忆</h2>
+                <p className="panel-description">原始对话默认不保存。候选必须由你确认，才会进入记忆库。</p>
+                <button className="button button-primary" type="button" onClick={() => setPage("Welcome")}>导入对话</button>
+              </article>
+              <article className="panel">
+                <h2>授权上下文</h2>
+                <p className="panel-description">预览针对具体任务的最小授权内容；预览不会发送给模型。</p>
+                <button className="button button-secondary" type="button" onClick={() => setPage("Privacy")}>查看授权</button>
+              </article>
+              <article className="panel workspace-primary">
+                <h2>待审核 · {memories.filter(m => m.status === "candidate").length}</h2>
+                <p className="panel-description">未经确认的候选不会向 Anna 披露。</p>
+                <button className="button button-secondary" type="button" onClick={() => setPage("Review")}>打开审核队列</button>
+              </article>
+              <article className="panel">
+                <h2>已确认 · {memories.filter(m => m.status === "confirmed").length}</h2>
+                <p className="panel-description">在记忆库设置全文、仅摘要或不允许访问。</p>
+                <button className="button button-secondary" type="button" onClick={() => setPage("Library")}>打开记忆库</button>
+              </article>
+            </div>
+          </section>
+        )}
         {page === "Welcome" && <Welcome onSubmit={submit} busy={busy} />}
         {page === "Review" && (
           <Review
@@ -205,7 +234,7 @@ function Welcome({ onSubmit, busy }: { onSubmit: (value: string) => void; busy: 
 
 function Review({ items, onAct, onNext }: { items: Memory[]; onAct: (id: string, action: "confirm" | "reject", patch?: Partial<Memory>) => void; onNext: () => void }) {
   return (
-    <section aria-labelledby="review-title">
+    <section aria-label="审核候选记忆">
       <PageHeading kicker="步骤 02" title="审核候选记忆" description="逐条核对、编辑并决定。AI 无权替你确认长期记忆。" />
       {items.length === 0 ? (
         <EmptyState title="没有待审核的候选" description="新的候选记忆会出现在这里。你也可以继续查看已经确认的记忆。" actionLabel="查看记忆库" onAction={onNext} />
@@ -244,7 +273,7 @@ function CandidateEditor({ memory, index, onAct }: { memory: Memory; index: numb
 
 function Library({ items, onLevel, onEmptyAction }: { items: Memory[]; onLevel: (id: string, level: AccessLevel) => void; onEmptyAction: () => void }) {
   return (
-    <section aria-labelledby="library-title">
+    <section aria-label="记忆库">
       <PageHeading kicker="步骤 03" title="记忆库" description="这里仅展示你已经确认的长期记忆。你可以随时调整 Anna 的读取权限。" />
       {items.length === 0 ? (
         <EmptyState title="还没有已确认的记忆" description="先提交一段合成对话，并在审核页确认候选记忆。" actionLabel="输入对话" onAction={onEmptyAction} />
@@ -286,7 +315,7 @@ function Privacy({ items, onDelete }: { items: Memory[]; onDelete: () => void })
   const [task, setTask] = useState("");
   const [preview, setPreview] = useState("");
   const confirmedCount = items.filter((item) => item.status === "confirmed").length;
-  const authorizedCount = items.filter((item) => item.status === "confirmed" && item.aiAccess !== "denied").length;
+  const authorizedCount = items.filter((item) => item.status === "confirmed" && (item.aiAccess === "allowed" || item.aiAccess === "summary-only")).length;
 
   async function exportData() {
     const blob = new Blob([await exportAll()], { type: "application/json" });
@@ -298,7 +327,7 @@ function Privacy({ items, onDelete }: { items: Memory[]; onDelete: () => void })
   }
 
   return (
-    <section aria-labelledby="privacy-title">
+    <section aria-label="隐私与授权">
       <PageHeading kicker="步骤 04" title="隐私与授权" description="查看 APS 数据状态，并在分享给 Anna 前预览最小授权上下文。" />
       <div className="privacy-grid">
         <article className="panel overview-panel">

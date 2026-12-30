@@ -18,7 +18,7 @@
 
 * { box-sizing: border-box; }
 html { background: var(--canvas); }
-body { margin: 0; min-width: 320px; background: var(--canvas); }
+body { margin: 0; min-width: 0; background: var(--canvas); }
 button, input, textarea { font: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 
@@ -173,4 +173,39 @@ textarea:focus, input:focus { background: #fff; border-color: var(--primary); bo
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+/* Nexora workspace: dark surfaces, cyan actions, violet accent. */
+:root {
+  color-scheme: dark;
+  --canvas: #080f1c; --surface: #101a2b; --ink: #f2f6fc;
+  --muted: #a9bad2; --primary: #24deef; --primary-dark: #8eedf7;
+  --accent: #102e40; --border: #283a55; --danger: #ff9ba4;
+  --danger-soft: #281b2c;
+  color: var(--ink); background: var(--canvas);
+}
+html, body { background: var(--canvas); }
+.app-shell { width: min(100%, 1440px); }
+.product-bar { background: radial-gradient(ellipse at 75% 0%, #312157 0%, transparent 58%); }
+.brand-mark, .button-primary { background: var(--primary); color: #081421; }
+.button-primary:hover:not(:disabled) { background: var(--primary-dark); }
+.step-nav, .segmented-control { background: #0c1626; border: 1px solid var(--border); }
+.step-item:hover, .segmented-control button.is-selected { background: var(--accent); }
+.step-item.is-active { background: var(--accent); box-shadow: inset 0 0 0 1px #308498; }
+textarea, input, textarea:focus, input:focus { background: #0b1525; }
+.button-secondary, .button-secondary:hover:not(:disabled) { background: var(--accent); border-color: var(--border); }
+.button-danger { color: #24121a; }
+.button-danger-ghost, .toast { background: var(--surface); color: var(--ink); }
+.privacy-promises li, .privacy-promises li span { color: var(--ink); background: var(--surface); border-color: var(--border); }
+.form-grid label, .context-panel > label, .access-fieldset legend, .memory-content, .summary-box p, .context-preview { color: var(--ink); }
+.context-preview { background: var(--canvas); }
+.danger-zone { border-color: #653745; }
+.danger-zone h2, .danger-zone p { color: var(--danger); }
+.workspace-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; }
+.workspace-grid .button { margin-top: 4px; }
+.workspace-primary { border-top-color: #7760b5; }
+.memory-card, .panel { overflow-wrap: anywhere; }
+button:focus-visible { outline: 2px solid var(--primary) !important; outline-offset: 2px; }
+@media (max-width: 560px) {
+  .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+  .step-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
