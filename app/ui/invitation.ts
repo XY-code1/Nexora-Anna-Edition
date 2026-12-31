@@ -42,7 +42,20 @@ export function sharedThread(topics: ReturnType<typeof import("../../domain/perm
       const first = seen.get(key);
       if (!first) seen.set(key, topic);
       else if (first.ref.memoryId !== topic.ref.memoryId && first.label !== topic.label)
-        return { word, pair: [first, topic] };
+        return { word, pair: [first, topic], concept: undefined };
     }
+  }
+  // Explainable fallback: match different expressions of one theme, never combine disclosures.
+  for (const concept of [
+    { en: "Photography", zh: "摄影", match: /摄影|相机|拍照|\b(camera|photography|photos?)\b/i },
+    { en: "Programming", zh: "编程", match: /编程|写代码|\b(python|javascript|coding|programming)\b/i },
+    { en: "Music", zh: "音乐", match: /音乐|吉他|钢琴|爵士|\b(jazz|piano|guitar|music)\b/i },
+    { en: "Running", zh: "跑步", match: /跑步|马拉松|慢跑|\b(running|jogging|marathon)\b/i },
+  ]) {
+    const first = topics.find(t => concept.match.test(t.label));
+    if (!first) continue;
+    const other = topics.find(t => t.ref.memoryId !== first.ref.memoryId &&
+      t.label !== first.label && concept.match.test(t.label));
+    if (other) return { word: concept.en, concept, pair: [first, other] };
   }
 }

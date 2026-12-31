@@ -5,6 +5,7 @@ import {
   ChangedAccess,
   type Mood,
   type Goal,
+  type FollowAction,
 } from "../services/insight";
 import type { AuthorizedContext, TopicRef } from "../../domain/permissions";
 import { MemoryCore } from "./MemoryCore";
@@ -33,7 +34,7 @@ export function Insights({
   const [choice, choose] = useState(0);
   const [pending, wait] = useState(false);
   const [turns, display] = useState<
-    Array<{ text: string; quota?: number; question: string; goal: Goal }>
+    Array<{ text: string; quota?: number; question: string; goal: Goal; simple: boolean }>
   >([]);
   const [question, write] = useState("");
   const [pin, pick] = useState<number | null>(null);
@@ -53,6 +54,11 @@ export function Insights({
   useEffect(() => {
     if (pending || answer || error) beacon.current?.scrollIntoView({ block: "nearest" });
   }, [pending, answer, error]);
+  const labels = {
+    company: t("Just be here", "陪我一会儿"),
+    discover: goalLabel, plan: planLabel,
+    tiny: tired ? t("One minute", "一分钟行动") : tinyLabel,
+  };
   const selectedMode = {
     tired: t("Low energy", "低负担"),
     curious: t("Curious", "好奇"),
@@ -80,7 +86,7 @@ export function Insights({
     clear();
     warn("");
   }
-  async function request(goal?: Goal, follow = false, message = question) {
+  async function request(goal?: Goal, follow = false, message = question, action: FollowAction = "ask") {
     if (pending) return;
     wait(true);
     warn("");
@@ -93,7 +99,7 @@ export function Insights({
       }
       if (note) {
         const prev =
-          follow && ref ? { previous: ref.text, question: message } : undefined;
+          follow && ref ? { previous: ref.text, question: message, action, simple: ref.simple || action === "simplify" } : undefined;
         const reply = await insight(
           entry?.ref ?? topic,
           note,
@@ -108,7 +114,7 @@ export function Insights({
         finish(false);
         display([
           ...turns.slice(-5),
-          { ...reply, question: prev?.question ?? "", goal },
+          { ...reply, question: prev?.question ?? "", goal, simple: !!prev?.simple },
         ]);
         write("");
       }
@@ -236,8 +242,10 @@ export function Insights({
               </p>
               <div className="actions">
                 {(tired
-                  ? (["tiny"] as const)
-                  : (["discover", "plan", "tiny"] as const)
+                  ? (["company", "tiny"] as const)
+                  : mood === "chat"
+                    ? (["company", "discover", "plan", "tiny"] as const)
+                    : (["discover", "plan", "tiny"] as const)
                 ).map((g, i) => (
                   <button
                     key={g}
@@ -248,9 +256,7 @@ export function Insights({
                     }
                     onClick={() => request(g)}
                   >
-                    {tired
-                      ? t("One minute", "一分钟行动")
-                      : [goalLabel, planLabel, tinyLabel][i]}
+                    {labels[g]}
                   </button>
                 ))}
               </div>
@@ -266,12 +272,7 @@ export function Insights({
           {turns.map((turn, index) => (
             <div key={index}>
               <p className="bubble">
-                {turn.question ||
-                  {
-                    discover: t("Get an idea", "获取灵感"),
-                    plan: t("Plan today", "规划今天"),
-                    tiny: tired ? t("One minute", "一分钟行动") : tinyLabel,
-                  }[turn.goal]}
+                {turn.question || labels[turn.goal]}
               </p>
               <div className="insight-answer" role="status">
                 {turn.text}
@@ -321,9 +322,9 @@ export function Insights({
                 >
                   {done ? t("Resume", "继续聊") : t("✓ Done", "✓ 完成")}
                 </button>
-                {tired && !done && (
+                {tired && !done && ref?.goal !== "company" && (
                   <button type="button" disabled={!!question.trim()} onClick={() =>
-                    request(ref!.goal, true, t("Show the exact result of that example and explain it in one short sentence. No new task.", "直接展示刚才例子的结果，用一句话解释，不布置新任务。"))}>
+                    request(ref!.goal, true, t("Show the exact result of that example and explain it in one short sentence. No new task.", "直接展示刚才例子的结果，用一句话解释，不布置新任务。"), "show")}>
                     {t("Show me · uses quota", "直接演示 · 消耗额度")}
                   </button>
                 )}
@@ -334,14 +335,14 @@ export function Insights({
                     request(
                       ref!.goal,
                       true,
-                      t(
-                        "Simplify the same example under 30 seconds. Show a useful result here, without asking me to type or open anything.",
-                        "把刚才例子简化到30秒内，直接展示结果，不用我打字或打开工具。",
-                      ),
+                      ref?.goal === "company" ? t("Say less. Just comfort, no advice.", "少说一点，只陪伴，不给建议。") : tired ? t("Keep the same operation. Show a shorter expression AND its output as A → B, never a bare result or JSON.", "保留同一操作，用表达式 → 结果展示，不要只给数字或 JSON。") : ref?.goal !== "tiny" ? t("Give just the smallest part of that idea.", "只说刚才想法中最简单的一点。") : t(
+                        "Keep the exact same operation. Shorten only its input. Show the result in one line, no explanation.",
+                        "保持相同操作，只缩短输入，一行展示结果，不解释。",
+                      ), "simplify",
                     )
                   }
                 >
-                  {t("Make it easier", "再简单点")}
+                  {ref?.goal === "company" ? t("Fewer words", "少说一点") : t("Make it easier", "再简单点")}
                 </button>
                 <button
                   type="button"
@@ -350,14 +351,14 @@ export function Insights({
                     request(
                       ref!.goal,
                       true,
-                      t(
-                        "Try another idea with the same constraints.",
-                        "保持限制，换个想法。",
-                      ),
+                      ref?.goal === "company" ? t("Stay with me, without advice.", "继续陪我，不给建议。") : tired ? t("Change one value. Show the same expression with its new output as A → B. Plain text only, no JSON or note.", "只改一个值，用原表达式 → 新结果展示，不输出 JSON 或记忆。") : ref?.goal !== "tiny" ? t("A variation on the same idea, same goal and limits.", "保持目标和限制，给出同一思路的变体。") : t(
+                        "Repeat that exact operation on a different input. Change only the input and result. One line, no explanation.",
+                        "保持相同操作，只替换输入和结果，一行展示，不解释。",
+                      ), "another",
                     )
                   }
                 >
-                  {t("Try another", "换个建议")}
+                  {ref?.goal === "company" ? t("Stay with me", "再陪一会") : ref?.goal === "tiny" ? t("Another example", "换个例子") : t("Try another", "换个建议")}
                 </button>
                 <button
                   type="button"

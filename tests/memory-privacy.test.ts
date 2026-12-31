@@ -156,3 +156,31 @@ it("audits a single selected ID with no model call and blocks stale topic refere
  expect(await context(ref)).toEqual([])
  expect(complete).not.toHaveBeenCalled()
 })
+
+it("retains the simplified scope across alternatives without replaying a thread",async()=>{
+ const {complete}=setup()
+ complete.mockResolvedValue({content:{text:"Example"}})
+ await addCandidates([{title:"Private",content:"Hidden",summary:"Python"}])
+ const [m]=await list()
+ await transition(m.id,"confirm"); await access(m.id,"summary-only")
+ const [note]=await context("Python")
+ await insight("Python",note,"tiny",false,{previous:"Only this",question:"Alternative",action:"another",simple:true},"focused")
+ const {messages}=complete.mock.calls[0][0]
+ expect(messages[0].content).toContain("30 seconds")
+ expect(messages[0].content).not.toContain("15 minutes")
+ expect(messages).toHaveLength(4)
+ expect(JSON.stringify(messages)).not.toContain("Hidden")
+ await insight("Python",note,"company",true,undefined,"tired")
+ expect(complete.mock.calls[1][0].messages[0].content).toContain("Companionship only")
+ expect(complete.mock.calls[1][0].messages[0].content).not.toContain("tiny illustration")
+ await access(m.id,"denied")
+ await expect(insight("Python",note,"company",true)).rejects.toBeInstanceOf(ChangedAccess)
+ expect(complete).toHaveBeenCalledTimes(2)
+})
+
+it("rejects echoed request envelopes without exposing the payload",async()=>{
+ const {checkReply}=await import("../app/services/insight")
+ expect(()=>checkReply('{"note":"private","result":92}')).toThrow("Unusable model reply")
+ expect(()=>checkReply('```json\n{"task":"private"}\n```')).toThrow()
+ expect(checkReply(" 0.85 * 100 → 85 ")).toBe("0.85 * 100 → 85")
+})

@@ -106,3 +106,17 @@ Real Anna Host google/gemini-3-flash-preview. One English trace per mood, same s
 12 requests: 1.160536398. All included summary, none included synthetic name. Restored Private; invitation disappeared. Only one confirmed record, so no real APS pair test.
 
 Separate temporary in-memory fixture, real Host, Curious / Get an idea. Two authorized summaries shared Python. Preview individually, no model call until action. Orchid 0.120306513 (camera idea, unverified prediction claims); jazz 0.138697318 (timing variation). Request markers: only selected theme each time, no denied marker, private body or title. Total 14 calls 1.419540230. One sample per scenario.
+
+## 2027-01-01 — Follow-up constraints and companionship, after e0d2c56
+
+Real Anna Host google/gemini-3-flash-preview, APS runtime-check, same synthetic Python/2027 summary only. One sample per mode. Host quotaConsumed, not billing Energy (developer page required sign-in). Same first actions as prior run, then Make it easier and narrower Another example instead of general Try another. Not a controlled benchmark. First three traces before last tired-only quick prompt change and JSON envelope guard; tired retested after both.
+
+| Mood | Start | Shorter | Variation | Result |
+|---|---:|---:|---:|---|
+| Curious | .076245211 | .049808429 | .048275862 | sum: 6, 3, 30. Broad efficiency claim not verified. |
+| Focused | .057854406 | .050191571 | .050191571 | Weighted sum, same expression with less prose, new numbers. No extra plan. |
+| Casual | .072413793 | .058620690 | .047892720 | split on AI Project 2027, AI 2027, Python Plan. Still tutorial-like. |
+| Tired | .073180077 | .056321839 | .053639847 | 2 × .8 + .5 → 2.1, same without prose, 3 × .8 + .5 → 2.9. Third action retried after pre-LLM fetch failure. |
+| Tired companionship | .050191571 | .040229885 | .046360153 | Just be here, Fewer words, Stay with me. No study task, second reply still directive. |
+
+12 comparable actions 0.694636015 vs 1.160536398. Extra trials: initial Curious .129501916/.131800766/.107279693 drifted; Focused .126819923/.087739464 then no LLM request; intermediate Tired .058237548/.037164751/.062452107 echoed JSON on third action. All 23 measured replies including companionship and retries: 1.572413793. No LLM calls observed on Just rest. Final comparison requests contained summary and no synthetic name. Private restored and invitation gone. Cross-language topic fallback tested with synthetic fixtures in Vitest, not a two-record APS test.

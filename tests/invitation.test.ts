@@ -45,3 +45,10 @@ it("recognizes a common Chinese topic in separate summaries", () => {
     setAccess(confirm(createCandidate({title:"Photo", content:"Private", summary})), "summary-only"));
   expect(sharedThread(homeTopics(topics))?.word).toBe("摄影");
 });
+
+it("suggests a cross-language theme only from independently visible excerpts",()=>{
+ const [a,b]=["Weekend camera walk","周末拍照"].map(summary=>
+   setAccess(confirm(createCandidate({title:"Hidden",content:"Secret",summary})),"summary-only"))
+ expect(sharedThread(homeTopics([a,b]))?.concept?.zh).toBe("摄影")
+ expect(sharedThread(homeTopics([a,setAccess(b,"denied")]))).toBeUndefined()
+})

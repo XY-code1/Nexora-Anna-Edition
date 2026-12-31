@@ -63,6 +63,7 @@ function Space({ toggle }: { toggle: () => void }) {
   const [mood, setMood] = useState<Mood>("curious");
   const [rest, setRest] = useState(0);
   const breaks = [
+    t("Nothing needs solving right now. We can just be here.", "现在什么都不用解决。就安静待一会儿吧。"),
     t(
       "Let your shoulders drop. Take one slow breath. That’s enough.",
       "放松肩膀，慢慢呼吸一次。这样就够了。",
@@ -406,13 +407,14 @@ function Space({ toggle }: { toggle: () => void }) {
                 <div className="chips">
                   {rest >= 0 && (
                     <button onClick={() => setRest(-1)}>
-                      {t("✓ Done", "✓ 完成")}
+                      {t("Just rest", "安静休息")}
                     </button>
                   )}
                   <button onClick={() => setRest((rest + 1) % breaks.length)}>
                     {t("Try another", "换一个")}
                   </button>
                   <button
+                    hidden={rest < 0}
                     onClick={() =>
                       topics.length
                         ? document
@@ -535,7 +537,7 @@ function Space({ toggle }: { toggle: () => void }) {
             )}
           </section>
         )}
-        {((page === "home" && !turn) || page === "library") && ready && (
+        {((page === "home" && !turn && !(mood === "tired" && rest < 0)) || page === "library") && ready && (
           <div className="resume">
             <div className="row">
               <h2>
@@ -553,7 +555,7 @@ function Space({ toggle }: { toggle: () => void }) {
               <div id="topic-list">
                 {link && mood !== "tired" && (
                   <details className="thread-link">
-                    <summary>{t("Two memories mention", "两条记忆都提到了")} “{link.word}”</summary>
+                    <summary>{link.concept ? t("A possible connection", "可能的关联") : t("Two memories mention", "两条记忆都提到了")} “{link.concept ? t(link.concept.en, link.concept.zh) : link.word}”</summary>
                     <p>{t("Choose one to preview. They’re never sent together here.", "选一条单独预览，这里不会合并发送。")}</p>
                     {link.pair.map(({ ref, label }) => (
                       <button key={ref.memoryId} onClick={() => previewTopic(ref)}>{label} →</button>
