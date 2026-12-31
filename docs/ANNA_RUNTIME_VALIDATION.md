@@ -92,3 +92,17 @@ Anna CLI Harness, real APS (nexora-memory-runtime-check), google/gemini-3-flash-
 - Desktop: 0.086590038 / 0.076628352 / 0.061685824. Followed print example but asked to open terminal.
 - 390×844: 0.089655172 / 0.074329502 / 0.093486590. Stayed in chat but inferred a date and added a quiz. Done collapsed composer.
 - Final prompt: 0.072030651 / 0.078160920 / 0.074712644. String uppercase → explained same output → shorter ai to AI example, no external steps or homework. One sample, not a guarantee.
+
+## 2027-01-01 — Mood comparison (aae19b6)
+Real Anna Host google/gemini-3-flash-preview. One English trace per mood, same synthetic Python/2027 AI summary, real APS in nexora-memory-runtime-check. Two-minute step (One minute for tired), Make it easier, Try another. Host quotaConsumed only; Energy billing required login. Totals before rounding.
+
+| Mood | First | Easier | Another | Total | Observations |
+|---|---:|---:|---:|---:|---|
+| Curious | 0.139846743 | 0.069731801 | 0.060919540 | 0.270498084 | Uppercase mislabeled sentiment analysis; lowercase; folder creation. |
+| Focused | 0.178160920 | 0.104214559 | 0.083141762 | 0.365517241 | Extra 15-minute plan; simplified filter correctly; drifted to salary bonus. |
+| Casual | 0.148275862 | 0.097318008 | 0.083141762 | 0.328735632 | 2027 greeting; unrelated seconds/day; returned to AI goal list. |
+| Tired | 0.070881226 | 0.066283525 | 0.058620690 | 0.195785441 | Uppercase AI project, shorter AI example, string length. No setup. |
+
+12 requests: 1.160536398. All included summary, none included synthetic name. Restored Private; invitation disappeared. Only one confirmed record, so no real APS pair test.
+
+Separate temporary in-memory fixture, real Host, Curious / Get an idea. Two authorized summaries shared Python. Preview individually, no model call until action. Orchid 0.120306513 (camera idea, unverified prediction claims); jazz 0.138697318 (timing variation). Request markers: only selected theme each time, no denied marker, private body or title. Total 14 calls 1.419540230. One sample per scenario.
