@@ -120,6 +120,8 @@ it("limits tired suggestions and sends just the explicitly referenced reply",asy
  const request=complete.mock.calls[0][0]
  expect(request.maxTokens).toBeLessThan(350)
  expect(request.messages[0].content).toContain("60 seconds")
+ expect(request.messages[0].content).toContain("Stay inside this chat")
+ expect(request.messages[0].content).toContain("no follow-up question or homework")
  expect(request.messages.slice(1)).toEqual([{role:"user",content:JSON.stringify({note:"Python"})},{role:"assistant",content:"Selected plan"},{role:"user",content:"Recall step 3"}])
  expect(await exportAll()).not.toMatch(/Selected plan|Recall step 3|One small step/)
 })

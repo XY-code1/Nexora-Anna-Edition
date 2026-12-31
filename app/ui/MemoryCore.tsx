@@ -2,17 +2,21 @@ import { useEffect, useRef } from "react";
 
 type Props = {
   busy: boolean;
+  calm?: boolean;
+  passive?: boolean;
   length: number;
   label: string;
   inspire: () => void;
 };
 
-export function MemoryCore({ busy, length, label, inspire }: Props) {
+export function MemoryCore({ busy, length, label, inspire, calm, passive }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const motion = useRef({ x: 0, y: 0, boost: 0, busy: false });
+  const motion = useRef({ x: 0, y: 0, boost: 0, busy: false, calm });
   useEffect(() => {
+    if (motion.current.busy && !busy) motion.current.boost = 1;
     motion.current.busy = busy;
-  }, [busy]);
+    motion.current.calm = calm;
+  }, [busy, calm]);
   useEffect(() => {
     if (length) motion.current.boost = 0.65;
   }, [length]);
@@ -39,7 +43,7 @@ export function MemoryCore({ busy, length, label, inspire }: Props) {
       if (!ctx) return;
       const dt = Math.min(0.06, (now - last) / 1000);
       last = now;
-      time += dt * (m.busy ? 2.8 : 1 + m.boost * 2);
+      time += dt * (m.calm ? 0.48 : 1) * (m.busy ? 2.8 : 1 + m.boost * 2);
       x += (m.x - x) * dt * 6;
       y += (m.y - y) * dt * 6;
       m.boost = Math.max(0, m.boost - dt * 1.3);
@@ -143,9 +147,16 @@ export function MemoryCore({ busy, length, label, inspire }: Props) {
       document.removeEventListener("visibilitychange", restart);
     };
   }, []);
+  const classes = "core" + (busy ? " thinking" : "") + (calm ? " calm" : "");
+  if (passive) return (
+    <div className={classes} aria-hidden="true">
+      <span />
+      <canvas ref={canvas} />
+    </div>
+  );
   return (
     <button
-      className={busy ? "core thinking" : "core"}
+      className={classes}
       aria-label={label}
       title={label}
       onPointerMove={(e) => {

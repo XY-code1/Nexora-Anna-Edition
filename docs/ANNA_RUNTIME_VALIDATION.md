@@ -85,3 +85,10 @@ Host totals from unrounded readings: 0.232950 low-energy, 0.421839 focused, 0.65
 ## 2026-12-31 — Home topics, real Anna CLI Harness
 Real APS and google/gemini-3-flash-preview, isolated synthetic Python/2027 record. Private showed no topic. Summary revealed only the summary excerpt. Selected tired mode and tapped the card without typing. Preview was audited, no llm.complete. One minute: 2.910 s / 0.073946360 Host units (print a greeting). Make it easier: 1.780 s / 0.061685824 (say print; low effort but little learning value). Total 0.135632184 from quotaConsumed; not verified billed Energy. Neither request line included the synthetic name.
 Cross-window revocation prevented follow-up. Fixed stale home card after detected conflict; on repeat, revoked between preview and Get an idea, saw no model RPC and the old window returned to a private placeholder. No push-based cross-window sync. Final permission Private, inbox 5.
+
+## 2026-12-31 — Low-energy Core, synthetic topic
+Anna CLI Harness, real APS (nexora-memory-runtime-check), google/gemini-3-flash-preview. Temporarily enabled Summary on the confirmed synthetic Python goal; restored Private and verified invitation disappeared. Preview did not invoke LLM. No synthetic name observed in the model requests. Three runs of One minute → Show me → Make it easier. Per-call quotaConsumed, rounded to 9 decimals, not verified billing Energy:
+
+- Desktop: 0.086590038 / 0.076628352 / 0.061685824. Followed print example but asked to open terminal.
+- 390×844: 0.089655172 / 0.074329502 / 0.093486590. Stayed in chat but inferred a date and added a quiz. Done collapsed composer.
+- Final prompt: 0.072030651 / 0.078160920 / 0.074712644. String uppercase → explained same output → shorter ai to AI example, no external steps or homework. One sample, not a guarantee.

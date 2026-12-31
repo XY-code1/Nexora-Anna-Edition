@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { context } from "../services/memory-api";
 import {
   insight,
@@ -48,6 +48,11 @@ export function Insights({
     t("Plan today", "规划今天"),
     t("Two-minute step", "两分钟行动"),
   ];
+  const [error, warn] = useState("");
+  const beacon = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pending || answer || error) beacon.current?.scrollIntoView({ block: "nearest" });
+  }, [pending, answer, error]);
   const selectedMode = {
     tired: t("Low energy", "低负担"),
     curious: t("Curious", "好奇"),
@@ -61,7 +66,7 @@ export function Insights({
     finish(false);
     write("");
   }
-  const [error, warn] = useState("");
+
   const note = matches?.[choice];
   const [idea, next] = useState(0);
   const ideas = [
@@ -284,8 +289,14 @@ export function Insights({
               </div>
             </div>
           ))}
+          <div ref={beacon} className="signal" data-state={pending ? "waiting" : error ? "error" : answer ? "reply" : "idle"}>
+            <MemoryCore passive calm={tired} busy={pending} length={turns.length} label="" inspire={() => {}} />
+            <strong role="status">{pending ? t("Thinking…", "思考中…") : error ? t("Paused", "已暂停") :
+              done ? t("A good place to stop.", "今天到这里就好。") :
+              answer ? t("Your turn, no rush.", "不着急，慢慢来。") : t("Ready when you are", "准备好了再开始")}</strong>
+          </div>
           {answer && (
-            <form
+            <form className={done ? "resting" : ""}
               onSubmit={(e) => {
                 e.preventDefault();
                 if (question.trim()) void request(ref!.goal, true);
@@ -303,21 +314,27 @@ export function Insights({
               <div className="actions">
                 <button
                   type="button"
-                  disabled={done}
-                  onClick={() => finish(true)}
+                  aria-pressed={done}
+                  onClick={() => finish(!done)}
                 >
-                  {done ? t("✓ Nice work", "✓ 做得好") : t("✓ Done", "✓ 完成")}
+                  {done ? t("Resume", "继续聊") : t("✓ Done", "✓ 完成")}
                 </button>
+                {tired && !done && (
+                  <button type="button" disabled={!!question.trim()} onClick={() =>
+                    request(ref!.goal, true, t("Show the exact result of that example and explain it in one short sentence. No new task.", "直接展示刚才例子的结果，用一句话解释，不布置新任务。"))}>
+                    {t("Show me · uses quota", "直接演示 · 消耗额度")}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={!!question.trim()}
                   onClick={() =>
                     request(
-                      answer.goal,
+                      ref!.goal,
                       true,
                       t(
-                        "Make this easier. One small action under 30 seconds.",
-                        "简化成一个30秒内的小动作。",
+                        "Simplify the same example under 30 seconds. Show a useful result here, without asking me to type or open anything.",
+                        "把刚才例子简化到30秒内，直接展示结果，不用我打字或打开工具。",
                       ),
                     )
                   }
@@ -329,7 +346,7 @@ export function Insights({
                   disabled={!!question.trim()}
                   onClick={() =>
                     request(
-                      answer.goal,
+                      ref!.goal,
                       true,
                       t(
                         "Try another idea with the same constraints.",

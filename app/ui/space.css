@@ -338,7 +338,8 @@ small,
     height: min(40vw, 180px);
   }
 }
-button.core {
+button.core,
+.signal .core {
   display: block;
   position: relative;
   width: 100%;
@@ -577,4 +578,21 @@ button.core {
     padding: 12px;
     gap: 10px;
   }
+}
+
+.soft-topic {display:grid; gap:5px; max-width:100%; text-align:left; margin:12px auto; padding:12px 18px; background:linear-gradient(110deg,#143445,#241c43); border:1px solid #566293; border-radius:16px; overflow-wrap:anywhere}
+.soft-topic small,.signal strong {color:#8aebff}
+.signal {display:flex;align-items:center;gap:8px;scroll-margin:110px 0 180px;font-size:14px}
+.signal .core {width:116px;height:68px;margin:0;flex:none;background:none}
+.signal[data-state=waiting] strong {color:#ceadff}
+.resting > :not(.actions):not(button),.resting .actions button:not(:first-child) {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .core.calm span {animation-duration:40s}
+  .core.thinking span {animation-duration:4s}
+  .core::after {content:"";position:absolute;inset:12% 0;margin:auto;aspect-ratio:1;border-radius:50%;border:1px solid #5deaff;animation:signal-wave 4s ease-out infinite;pointer-events:none}
+  .core.calm::after {animation-duration:7s}
+  .core.thinking::after {animation-duration:1.4s;border-color:#bc98ff;box-shadow:0 0 14px #aa72ff;animation-direction:reverse}
+  .signal[data-state=reply] .core span {animation:signal-reply .8s ease-out,swirl 20s linear infinite}
+  @keyframes signal-wave {from{transform:scale(.75);opacity:.7}to{transform:scale(1.32);opacity:0}}
+  @keyframes signal-reply {from{filter:brightness(1.8)}to{filter:brightness(1)}}
 }

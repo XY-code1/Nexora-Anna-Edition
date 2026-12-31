@@ -297,6 +297,7 @@ function Space({ toggle }: { toggle: () => void }) {
               <>
                 <MemoryCore
                   busy={busy}
+                  calm={mood === "tired"}
                   length={draft.length}
                   label={t("Tap for inspiration", "点击获取灵感")}
                   inspire={() =>
@@ -377,6 +378,13 @@ function Space({ toggle }: { toggle: () => void }) {
                     ? t("That’s enough for today.", "今天这样就很好。")
                     : breaks[rest]}
                 </h2>
+                {rest >= 0 && topics.length > 0 && (
+                  <button className="soft-topic" onClick={() => previewTopic(topics[rest % topics.length].ref)}>
+                    <strong>{invitation(topics[rest % topics.length].label, mood, t)}</strong>
+                    <span>{topics[rest % topics.length].label}</span>
+                    <small>{t("Preview only · No AI call →", "仅预览 · 不调用模型 →")}</small>
+                  </button>
+                )}
                 <div className="chips">
                   {rest >= 0 && (
                     <button onClick={() => setRest(-1)}>
