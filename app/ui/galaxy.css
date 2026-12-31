@@ -1,0 +1,132 @@
+.galaxy {
+  border: 1px solid #324369;
+  border-radius: 18px;
+  background: #060c1e;
+  overflow: hidden;
+  margin: 8px 0 20px;
+}
+.galaxy .row,
+.starDetail {
+  padding: 12px 18px;
+  font-size: 14px;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.galaxy .row button {
+  font-size: 19px;
+}
+.skymap {
+  position: relative;
+  height: clamp(265px, 38vh, 430px);
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 70% 60%, #37216b88, transparent 60%),
+    radial-gradient(ellipse at 18% 38%, #084262aa, transparent 59%);
+  overflow: hidden;
+}
+.skymap:before {
+  position: absolute;
+  content: "";
+  inset: -50%;
+  background:
+    radial-gradient(#93ceff 0.8px, transparent 1px) 0 0/67px 57px,
+    radial-gradient(#dfd4ff 0.6px, transparent 1px) 0 0/31px 73px;
+  opacity: 0.42;
+  animation: drift 30s linear infinite alternate;
+}
+@keyframes drift {
+  to {
+    transform: translate(5%, 9%) rotate(7deg);
+  }
+}
+.skymap svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke: #7adfff88;
+  fill: none;
+  stroke-width: 0.25;
+  stroke-dasharray: 1 1;
+  animation: trail 5s linear infinite;
+}
+@keyframes trail {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+.skymap button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 29%;
+  height: 46px;
+  --glow: #65eeff;
+  padding: 0;
+}
+.skymap button:nth-child(odd) {
+  --glow: #cc91ff;
+}
+.skymap i {
+  display: block;
+  margin: auto;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: white;
+  box-shadow:
+    0 0 6px 2px var(--glow),
+    0 0 24px 7px var(--glow);
+  transition: transform 0.3s;
+}
+.skymap button:hover i,
+.skymap [aria-pressed="true"] i {
+  transform: scale(1.45);
+}
+.skymap [aria-pressed="true"] i:after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: -6px;
+  border: 1px solid var(--glow);
+  border-radius: 50%;
+  animation: ripple 2s infinite;
+}
+@keyframes ripple {
+  to {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+.skymap span {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  font-size: 12px;
+  text-shadow: 0 1px 4px black;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.starDetail {
+  background: linear-gradient(105deg, #102139, #191534);
+  overflow-wrap: anywhere;
+  animation: arrive 0.35s ease-out;
+}
+.starDetail p {
+  line-height: 1.55;
+  color: #c1d1ea;
+  margin: 6px 0;
+}
+.starDetail button,
+.trySky {
+  color: #82edff;
+  padding-left: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .galaxy *,
+  .galaxy ::before,
+  .galaxy ::after {
+    animation: none !important;
+  }
+}

@@ -42,3 +42,46 @@
 ## 390×844 真实预览复验
 - 使用同一条混排合成任务复测，仅摘要权限返回摘要文本，disclosure 为 summary；未返回正文、未调用 LLM；真实 APS 审计写入成功。
 - 第一次出现 Host 传输 fetch failed，重试成功。为这一失败路径增加了加载、失败提示和手动重试，失败不伪装为空结果。提示改动通过本地验证，尚未在真实 Harness 人为制造故障复验。
+
+## Insights — 2026-12-31 (local)
+Anna CLI Harness, real APS with strict scope checks, real google/gemini-3-flash-preview. Synthetic Python/2027 project memory only. Switched Private to Summary, inspected preview, called each action once and restored Private (checked in UI). No name observed in the three LLM request lines.
+
+| Action | RPC seconds | Host quotaConsumed | Assessment |
+|---|---:|---:|---|
+| Discover | 3.752 | 0.127203 | Relevant backwards planning |
+| Plan | 2.092 | 0.065134 | Generic; lacks concrete outputs |
+| Tiny | 1.740 | 0.068966 | Installation may exceed two minutes |
+
+Host units are not verified billing deductions. Measurements precede plan/tiny prompt edits. The new ephemeral follow-up path has mock coverage for payload, export exclusion and revocation; live follow-up and revised prompts still require retesting.
+
+## Live Insights follow-up retest — 2026-12-31 (local)
+Real Anna Harness / APS, nexora-memory-runtime-check, google/gemini-3-flash-preview. Synthetic Python / 2027 AI goal, Summary only. One run per row. Times are LLM RPC intervals, not end-to-end latency. Host quotaConsumed is not independently reconciled to Energy billing.
+
+| Turn | Test | Seconds | Host units | Observation |
+|---|---|---:|---:|---|
+| 1 | Revised plan | 3.714 | 0.130651341 | 20/30/15 min with three outputs; 65 min total, generic research step. |
+| 2 | Adapt step 2 to 10 minutes without installs | 2.446 | 0.146743295 | Online addition, 10 + 5 = 15. Correct but elementary. |
+| 3 | Reuse both numbers, divide and handle zero, show outputs | 2.320 | 0.157088123 | Retained 10 and 5, six lines, catches zero; did not show expected outputs. |
+| 4 | Recall original step 3 without guessing | 1.604 | 0.080459770 | Could not recover 15 minutes / three technical skills. Honest limitation: only last answer sent. |
+| 5 | Revised two-minute step (new task) | 4.173 | 0.128735632 | Browser editor, specific print line; no install. Presumed success without evidence. Not timed by a user. |
+
+Total 0.643678161; turns 1–4 0.514942529. Cleared temporary thread; restored Private and verified after reload. Suggest an explicit option to attach an earlier plan, not silent history replay.
+
+## 2026-12-31 — Quoted follow-up and low-energy mode
+Real APS and google/gemini-3-flash-preview via isolated Anna Harness. Synthetic Python/2027 memory. Private → Summary → Private, verified after reload. Five pending items both before and after. Local pause and Done: no LLM request. Remember this moved a suggestion into the editor as an unsent draft. Reload cleared the draft.
+
+| Action | RPC seconds | Host quotaConsumed | Assessment |
+|---|---:|---:|---|
+| One minute | 2.522 | 0.077395 | One print statement; no setup required |
+| Easier | 1.768 | 0.080460 | One comment, no execution |
+| Another | 2.128 | 0.075096 | Goal variable; repetitive phrasing |
+| Focused plan | 2.932 | 0.174713 | 3 x 5 min; installation time optimistic |
+| Adapt step 2 | 2.154 | 0.097318 | Two lines and correct Iris output |
+| Reuse name/year | 1.674 | 0.056322 | Correct JSON, Iris and 2027 |
+| Quote first plan after two intervening turns | 2.238 | 0.093487 | Correct: 5 minutes, print Goal Active when year equals 2027 |
+
+Host totals from unrounded readings: 0.232950 low-energy, 0.421839 focused, 0.654789 overall. Not reconciled to billed Energy. No synthetic name in observed LLM RPC lines; final request did not contain the intervening Iris marker. Explicit reference, not automatic whole-thread recall. One run per action. Post-run label and sample-range corrections only.
+
+## 2026-12-31 — Home topics, real Anna CLI Harness
+Real APS and google/gemini-3-flash-preview, isolated synthetic Python/2027 record. Private showed no topic. Summary revealed only the summary excerpt. Selected tired mode and tapped the card without typing. Preview was audited, no llm.complete. One minute: 2.910 s / 0.073946360 Host units (print a greeting). Make it easier: 1.780 s / 0.061685824 (say print; low effort but little learning value). Total 0.135632184 from quotaConsumed; not verified billed Energy. Neither request line included the synthetic name.
+Cross-window revocation prevented follow-up. Fixed stale home card after detected conflict; on repeat, revoked between preview and Get an idea, saw no model RPC and the old window returned to a private placeholder. No push-based cross-window sync. Final permission Private, inbox 5.

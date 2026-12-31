@@ -1,326 +1,875 @@
-import { useEffect, useState } from "react";
+import { invitation } from "./invitation";
+import {
+  homeTopics,
+  type TopicRef,
+  type AuthorizedContext,
+} from "../../domain/permissions";
+import type { Mood } from "../services/insight";
+import { Insights } from "./Insights";
+import { Galaxy } from "./Galaxy";
+import { MemoryCore } from "./MemoryCore";
+import "./space.css";
+import { useEffect, useState, useRef, createContext, useContext } from "react";
 import type { AccessLevel, Memory } from "../../domain/memory";
-import { access, extractAndSave, context, deleteAll, exportAll, list, transition } from "../services/memory-api";
-
-import { StorageConflict, conflictMessage } from "../services/anna-storage";
-
+import {
+  access,
+  extractAndSave,
+  context,
+  deleteAll,
+  exportAll,
+  list,
+  transition,
+} from "../services/memory-api";
+import { StorageConflict } from "../services/anna-storage";
 import type { ExtractionMetrics } from "../services/anna-llm";
 
-type Page = "Dashboard" | "Welcome" | "Review" | "Library" | "Privacy";
-type Toast = { message: string; tone: "success" | "error"; conflict?: boolean } | null;
-
-const NAV_ITEMS: Array<{ id: Page; number: string; label: string }> = [
-  { id: "Dashboard", number: "00", label: "概览" },
-  { id: "Welcome", number: "01", label: "输入对话" },
-  { id: "Review", number: "02", label: "审核候选" },
-  { id: "Library", number: "03", label: "记忆库" },
-  { id: "Privacy", number: "04", label: "隐私与授权" },
-];
-
-const ACCESS_OPTIONS: Array<{ value: AccessLevel; label: string; description: string }> = [
-  { value: "allowed", label: "允许全文", description: "Anna 可在任务相关时读取完整内容" },
-  { value: "summary-only", label: "仅摘要", description: "Anna 只能读取你确认过的最小摘要" },
-  { value: "denied", label: "不允许", description: "这条记忆不会进入任何授权上下文" },
-];
-
-function errorMessage(_error: unknown) {
-  return "操作未完成，请稍后重试。";
+const Locale = createContext(false);
+function useText() {
+  const zh = useContext(Locale);
+  return (en: string, cn: string) => (zh ? cn : en);
+}
+export function App() {
+  const [zh, setZh] = useState(() => {
+    try {
+      return localStorage.getItem("nexora-language") === "zh";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    document.documentElement.lang = zh ? "zh-CN" : "en";
+    try {
+      localStorage.setItem("nexora-language", zh ? "zh" : "en");
+    } catch {
+      /* sandbox */
+    }
+  }, [zh]);
+  return (
+    <Locale.Provider value={zh}>
+      <Space toggle={() => setZh(!zh)} />
+    </Locale.Provider>
+  );
 }
 
-export function App() {
-  const [connected, setConnected] = useState(false);
-  const [page, setPage] = useState<Page>("Dashboard");
-  const [memories, setMemories] = useState<Memory[]>([]);
-  const [metrics, setMetrics] = useState<ExtractionMetrics | null>(null);
+type Page = "home" | "library" | "insights" | "privacy" | "inbox";
+type Act = (
+  id: string,
+  action: "confirm" | "reject",
+  patch?: Partial<Memory>,
+  revision?: number,
+) => void;
+function Space({ toggle }: { toggle: () => void }) {
+  const t = useText();
+  const [mood, setMood] = useState<Mood>("curious");
+  const [rest, setRest] = useState(0);
+  const breaks = [
+    t(
+      "Let your shoulders drop. Take one slow breath. That’s enough.",
+      "放松肩膀，慢慢呼吸一次。这样就够了。",
+    ),
+    t(
+      "Look away from your screen and find one color you like.",
+      "把目光从屏幕移开，找一种你喜欢的颜色。",
+    ),
+    t("Take a sip of water. Nothing else to do.", "喝一口水。今天先到这里。"),
+  ];
+  const [page, go] = useState<Page>("home");
+  const [items, setItems] = useState<Memory[]>([]);
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState<Toast>(null);
-
-  const refresh = async () => { setMemories(await list()); setConnected(Boolean(window.anna)); };
-
+  const [spark, flash] = useState(0);
+  const [notice, notify] = useState("");
+  const [error, fail] = useState("");
+  const [metrics, meter] = useState<ExtractionMetrics | null>(null);
+  const [draft, write] = useState("");
+  const [turn, setTurn] = useState<{ text: string; ids: string[] } | null>(
+    null,
+  );
+  const [prompt, ask] = useState(-1);
+  const [selected, select] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [entry, setEntry] = useState<{
+    ref: TopicRef;
+    note: AuthorizedContext;
+  } | null>(null);
+  const [expanded, expand] = useState(false);
+  const topics = homeTopics(items);
   useEffect(() => {
-    refresh().catch((error) => setToast({ message: `读取记忆失败：${errorMessage(error)}`, tone: "error" }));
+    if (page !== "insights") setEntry(null);
+  }, [page]);
+  function previewTopic(ref: TopicRef) {
+    void run(async () => {
+      const [note] = await context(ref);
+      if (!note) {
+        await refresh();
+        notify(
+          t("Topic changed. Please choose again.", "主题已变化，请重新选择。"),
+        );
+        return;
+      }
+      setEntry({ ref, note });
+      go("insights");
+    });
+  }
+  const saved = items.filter((m) => m.status === "confirmed").reverse();
+  const pending = items.filter((m) => m.status === "candidate").reverse();
+  const active = pending.filter((m) => turn?.ids.includes(m.id));
+  const prompts = [
+    t("What idea do you want to come back to?", "有什么灵感想留给以后？"),
+    t("What made today a little better?", "今天哪一刻让你觉得还不错？"),
+    t("What would you tell yourself a year ago?", "你想对一年前的自己说什么？"),
+    t(
+      "What did you change your mind about lately?",
+      "最近你对什么事改变了看法？",
+    ),
+    t("What tiny win deserves more credit?", "有什么小成就值得好好庆祝？"),
+  ];
+  function start(i: number) {
+    if (mood === "tired") setMood("curious");
+    ask(i);
+    setTurn(null);
+    meter(null);
+    go("home");
+    requestAnimationFrame(() => input.current?.focus());
+  }
+  async function refresh() {
+    setItems(await list());
+    setReady(true);
+    fail("");
+  }
+  useEffect(() => {
+    refresh().catch(() => fail("load"));
   }, []);
-
   useEffect(() => {
-    if (!toast || toast.conflict) return;
-    const timer = window.setTimeout(() => setToast(null), 4200);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
-  async function submit(conversation: string) {
-    setMetrics(null);
+    if (notice) {
+      const timer = setTimeout(() => notify(""), 3200);
+      return () => clearTimeout(timer);
+    }
+  }, [notice]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (selected && page === "library")
+      document.getElementById(selected)?.scrollIntoView();
+  }, [page, selected, turn]);
+  async function run(fn: () => Promise<void>) {
+    if (busy) return false;
     setBusy(true);
+    fail("");
+    notify("");
     try {
-      const candidates = await extractAndSave(conversation, setMetrics);
-      await refresh();
-      setPage("Review");
-      setToast({
-        message: candidates.length ? `已生成 ${candidates.length} 条候选记忆，等待你的确认。` : "没有发现适合长期保存的内容。",
-        tone: "success",
-      });
-    } catch (error) {
-      setToast(error instanceof StorageConflict ? { message: conflictMessage, tone: "error", conflict: true } : { message: `候选提取失败：${errorMessage(error)}`, tone: "error" });
+      await fn();
+      return true;
+    } catch (e) {
+      fail(e instanceof StorageConflict ? "conflict" : "failed");
+      return false;
     } finally {
       setBusy(false);
     }
   }
-
-  async function act(id: string, action: "confirm" | "reject", patch?: Partial<Memory>, expectedRevision?: number) {
-    try {
-      await transition(id, action, patch, expectedRevision);
+  function send() {
+    if (!ready || draft.trim().length < 8) return;
+    void run(async () => {
+      meter(null);
+      let ids: string[] = [];
+      await extractAndSave(draft, meter, (created) => {
+        ids = created;
+      });
+      write("");
+      ask(-1);
+      setTurn({ text: draft, ids });
+      setReady(false);
       await refresh();
-      setToast({ message: action === "confirm" ? "记忆已保存，尚未授权给 Anna。" : "候选记忆已拒绝。", tone: "success" });
-    } catch (error) {
-      setToast(error instanceof StorageConflict ? { message: conflictMessage, tone: "error", conflict: true } : { message: `操作失败：${errorMessage(error)}`, tone: "error" });
-    }
+    });
   }
-
-  async function setLevel(id: string, level: AccessLevel, expectedRevision?: number) {
-    try {
-      await access(id, level, expectedRevision);
-      await refresh();
-      setToast({ message: "访问权限已更新。", tone: "success" });
-    } catch (error) {
-      setToast(error instanceof StorageConflict ? { message: conflictMessage, tone: "error", conflict: true } : { message: `权限更新失败：${errorMessage(error)}`, tone: "error" });
-    }
-  }
-
+  const act: Act = (id, action, patch, revision) =>
+    void run(async () => {
+      const next = await transition(id, action, patch, revision);
+      setItems(next.memories);
+      if (action === "confirm") flash((n) => n + 1);
+      notify(
+        action === "confirm"
+          ? t(
+              "Saved privately. AI access is off.",
+              "已私密保存，未向 AI 授权。",
+            )
+          : t("Suggestion dismissed.", "已拒绝这条建议。"),
+      );
+    });
+  const cards = (rows: Memory[]) =>
+    rows.map((m) => (
+      <Candidate key={m.id + ":" + m.revision} m={m} act={act} />
+    ));
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 12
+      ? t("Good morning.", "早上好。")
+      : hour < 18
+        ? t("Good afternoon.", "下午好。")
+        : t("Good evening.", "晚上好。");
+  const nav = [
+    ["home", t("Home", "首页")],
+    ["library", t("Memories", "记忆")],
+    ["insights", t("Insights", "洞察")],
+    ["privacy", t("Privacy", "隐私")],
+  ] as const;
+  const open = (id: string) => {
+    select(id);
+    go("library");
+  };
   return (
     <main className="app-shell">
-      <header className="product-bar">
-        <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">◈</span>
-          <div>
-            <div className="brand-title">Nexora Memory <span className="edition-badge">Anna Edition</span></div>
-            <p>由你确认、由你授权的个人记忆</p>
-          </div>
-        </div>
-        <div className={`connection-status ${connected ? "is-connected" : "is-preview"}`}>
-          <span aria-hidden="true" />
-          {connected ? "APS 已连接" : window.anna ? "APS 未确认" : "开发预览"}
-        </div>
-      </header>
-
-      <nav className="step-nav" aria-label="记忆流程">
-        {NAV_ITEMS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={page === item.id ? "step-item is-active" : "step-item"}
-            onClick={() => setPage(item.id)}
-            aria-current={page === item.id ? "page" : undefined}
-          >
-            <span>{item.number}</span>
-            {item.label}
-          </button>
-        ))}
-      </nav>
-
-      {toast && (
-        <div className={`toast toast-${toast.tone}`} role={toast.tone === "error" ? "alert" : "status"}>
-          <span aria-hidden="true">{toast.tone === "error" ? "!" : "✓"}</span>
-          <div>{toast.message}{toast.conflict && <button type="button" className="button button-secondary" onClick={async () => {
-            try { await refresh(); setToast({ message: "已刷新。请核对最新记录后再操作。", tone: "success" }); }
-            catch { setToast({ message: "刷新失败，请重试。", tone: "error", conflict: true }); }
-          }}>刷新记忆</button>}</div>
-          <button type="button" onClick={() => setToast(null)} aria-label="关闭通知">×</button>
+      {spark > 0 && (
+        <div key={spark} className="burst" aria-hidden="true">
+          {Array.from({ length: 24 }, (_, i) => (
+            <i key={i} style={{ transform: "rotate(" + i * 15 + "deg)" }} />
+          ))}
         </div>
       )}
-
-      {metrics && <p className="panel-description" role="status">
-        最近一次模型调用：{(metrics.elapsedMs / 1000).toFixed(2)} 秒
-        {metrics.model ? ` · ${metrics.model}` : ""}
-        {metrics.quotaConsumed === undefined ? " · Host 未返回用量" : ` · Host 返回用量 ${metrics.quotaConsumed}`}
-      </p>}
-
-      <div className="page-stage" key={page}>
-        {page === "Dashboard" && (
-          <section aria-label="工作台">
-            <PageHeading kicker="NEXORA CORE" title="记忆工作台" description="整理你选择的对话，审核候选，并控制 Anna 能读取的内容。" />
-            <div className="workspace-grid">
-              <article className="panel workspace-primary">
-                <h2>从对话提取记忆</h2>
-                <p className="panel-description">原始对话默认不保存。候选必须由你确认，才会进入记忆库。</p>
-                <button className="button button-primary" type="button" onClick={() => setPage("Welcome")}>导入对话</button>
+      <header className="skybar">
+        <button className="wordmark" disabled={busy} onClick={() => start(-1)}>
+          <svg
+            width="42"
+            height="32"
+            viewBox="0 0 48 32"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+          >
+            <path d="M24 2 36 16 24 30 12 16Z" />
+            <ellipse
+              cx="24"
+              cy="16"
+              rx="22"
+              ry="6"
+              transform="rotate(-14 24 16)"
+            />
+          </svg>
+          NEXORA <small>Anna Edition</small>
+        </button>
+        <nav>
+          {nav.map(([key, label]) => (
+            <button
+              disabled={busy}
+              key={key}
+              aria-current={page === key ? "page" : undefined}
+              onClick={() => {
+                select("");
+                go(key);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <button
+          className="lang"
+          onClick={toggle}
+          aria-label={t("切换中文", "Switch to English")}
+        >
+          {t("EN / 中文", "中文 / EN")}
+        </button>
+      </header>
+      {notice && (
+        <div className="toast" role="status">
+          ✦ {notice}
+        </div>
+      )}
+      {error && (
+        <div className="issue" role="alert">
+          {error === "conflict"
+            ? t(
+                "Changed in another window. Refresh and check again.",
+                "这条记忆已在其他窗口中发生变化，请刷新后重新确认。",
+              )
+            : t(
+                "Could not complete the operation. Refresh before retrying.",
+                "操作未完成，请刷新后重试。",
+              )}{" "}
+          <button disabled={busy} onClick={() => run(refresh)}>
+            {t("Refresh", "刷新")}
+          </button>
+        </div>
+      )}
+      <fieldset className="stage" disabled={busy || !ready}>
+        {page === "home" && (
+          <section className="space">
+            {!turn ? (
+              <>
+                <MemoryCore
+                  busy={busy}
+                  length={draft.length}
+                  label={t("Tap for inspiration", "点击获取灵感")}
+                  inspire={() =>
+                    mood === "tired"
+                      ? setRest((rest + 1) % breaks.length)
+                      : ask((prompt + 1) % prompts.length)
+                  }
+                />
+                <h1>{greeting}</h1>
+                <div key={prompt} className="question" aria-live="polite">
+                  {mood === "tired"
+                    ? t("No need to type.", "不用打字，歇一会儿。")
+                    : (prompts[prompt] ??
+                      t("What’s on your mind?", "想聊点什么？"))}
+                </div>
+              </>
+            ) : (
+              <div className="thread">
+                <button onClick={() => start(-1)}>
+                  ← {t("New thought", "新的想法")}
+                </button>
+                <p className="bubble">{turn.text}</p>
+                <p className="response">
+                  <i />
+                  {!turn.ids.length
+                    ? t(
+                        "Nothing to save this time. What else is on your mind?",
+                        "这次没有提取到记忆。还想说点什么？",
+                      )
+                    : active.length
+                      ? t("What would you like to keep?", "你想留下什么？")
+                      : t(
+                          "All caught up. What comes next?",
+                          "都处理好了。接下来呢？",
+                        )}
+                </p>
+                {cards(active)}
+                {active.length > 0 && (
+                  <button onClick={() => start(-1)}>
+                    {t("Not now · Keep in inbox", "稍后再看 · 留在待确认")}
+                  </button>
+                )}
+              </div>
+            )}
+            {!turn && (
+              <div className="chips moods">
+                {(["tired", "curious", "focused", "chat"] as const).map(
+                  (m, i) => (
+                    <button
+                      key={m}
+                      aria-pressed={m === mood}
+                      onClick={() => {
+                        setMood(m);
+                        setRest(0);
+                        ask([-1, 2, 0, 1][i]);
+                      }}
+                    >
+                      {
+                        [
+                          t("☾ I’m tired", "☾ 我累了"),
+                          t("Curious", "好奇"),
+                          t("Focused", "专注"),
+                          t("Just chatting", "随便聊聊"),
+                        ][i]
+                      }
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
+            {!turn && mood === "tired" ? (
+              <article className="panel rest">
+                <p className="fine">
+                  {t("Offline pause · No model call", "轻松一下 · 不调用模型")}
+                </p>
+                <h2 key={rest} aria-live="polite">
+                  {rest < 0
+                    ? t("That’s enough for today.", "今天这样就很好。")
+                    : breaks[rest]}
+                </h2>
+                <div className="chips">
+                  {rest >= 0 && (
+                    <button onClick={() => setRest(-1)}>
+                      {t("✓ Done", "✓ 完成")}
+                    </button>
+                  )}
+                  <button onClick={() => setRest((rest + 1) % breaks.length)}>
+                    {t("Try another", "换一个")}
+                  </button>
+                  <button
+                    onClick={() =>
+                      topics.length
+                        ? document
+                            .getElementById("topic-list")
+                            ?.scrollIntoView({ block: "center" })
+                        : go("library")
+                    }
+                  >
+                    {topics.length
+                      ? t("Choose a topic ↓", "选个主题 ↓")
+                      : t("View memories", "查看记忆")}
+                  </button>
+                </div>
               </article>
-              <article className="panel">
-                <h2>授权上下文</h2>
-                <p className="panel-description">预览针对具体任务的最小授权内容；预览不会发送给模型。</p>
-                <button className="button button-secondary" type="button" onClick={() => setPage("Privacy")}>查看授权</button>
-              </article>
-              <article className="panel workspace-primary">
-                <h2>待审核 · {memories.filter(m => m.status === "candidate").length}</h2>
-                <p className="panel-description">未经确认的候选不会向 Anna 披露。</p>
-                <button className="button button-secondary" type="button" onClick={() => setPage("Review")}>打开审核队列</button>
-              </article>
-              <article className="panel">
-                <h2>已确认 · {memories.filter(m => m.status === "confirmed").length}</h2>
-                <p className="panel-description">在记忆库设置全文、仅摘要或不允许访问。</p>
-                <button className="button button-secondary" type="button" onClick={() => setPage("Library")}>打开记忆库</button>
-              </article>
-            </div>
+            ) : (
+              <>
+                <div className="composer">
+                  <textarea
+                    ref={input}
+                    aria-label={t("Your thought", "你的想法")}
+                    rows={2}
+                    value={draft}
+                    placeholder={
+                      !window.anna
+                        ? t(
+                            "Demo only · Try a fictional example",
+                            "演示模式 · 请使用虚构示例",
+                          )
+                        : turn
+                          ? t("Share another thought…", "再说点什么…")
+                          : t("Tell me anything…", "随便说点什么…")
+                    }
+                    onChange={(e) => write(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === "Enter" &&
+                        (e.metaKey || e.ctrlKey) &&
+                        !e.nativeEvent.isComposing
+                      )
+                        send();
+                    }}
+                  />
+                  <div className="tools">
+                    <button
+                      onClick={() => {
+                        write(
+                          t(
+                            "I prefer a concise summary when I plan my week.",
+                            "做每周计划时，我喜欢简洁的摘要。",
+                          ),
+                        );
+                        input.current?.focus();
+                      }}
+                      disabled={!!draft}
+                    >
+                      ＋ {t("Try an example", "试用示例")}
+                    </button>
+                    <span>
+                      {busy
+                        ? t("Thinking…", "正在整理…")
+                        : draft.trim().length < 8 && draft
+                          ? t("Min. 8 characters", "至少 8 个字")
+                          : t("Find memories", "提取记忆")}
+                    </span>
+                    <button
+                      className="send"
+                      aria-label={t("Find memories", "提取记忆")}
+                      disabled={draft.trim().length < 8}
+                      onClick={send}
+                    >
+                      ↑
+                    </button>
+                  </div>
+                </div>
+                <div className="fine">
+                  {window.anna
+                    ? t(
+                        "Only this message goes to Anna for extraction. Suggestions are saved in APS cloud, not the chat.",
+                        "仅本条消息发给 Anna 提取。APS 云端保存候选，不保存原始对话。",
+                      )
+                    : t(
+                        "Demo · Fixed sample results only. No AI or cloud storage.",
+                        "演示 · 固定示例结果，不调用 AI 或云存储。",
+                      )}
+                  {window.anna && draft && (
+                    <div>
+                      {t(
+                        "Uses quota · Short sample: 0.104–0.110 Host units on Gemini 3 Flash Preview. Actual usage varies.",
+                        "消耗额度 · Gemini 3 Flash Preview 短样本实测 0.104–0.110 Host 单位，实际用量不定。",
+                      )}
+                    </div>
+                  )}
+                  {metrics && (
+                    <div>
+                      {metrics.model} · {(metrics.elapsedMs / 1000).toFixed(2)}s
+                      · {metrics.quotaConsumed ?? "—"} Host
+                    </div>
+                  )}
+                </div>
+                {!turn && (
+                  <div className="chips">
+                    {[
+                      t("Save an idea", "记下灵感"),
+                      t("Reflect on today", "回顾今天"),
+                      t("Surprise me", "给我惊喜"),
+                    ].map((label, i) => (
+                      <button
+                        key={i}
+                        onClick={() => (i === 2 ? go("insights") : start(i))}
+                      >
+                        {["◇", "☾", "✧"][i]} {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
           </section>
         )}
-        {page === "Welcome" && <Welcome onSubmit={submit} busy={busy} />}
-        {page === "Review" && (
-          <Review
-            items={memories.filter((memory) => memory.status === "candidate")}
-            onAct={act}
-            onNext={() => setPage("Library")}
-          />
+        {((page === "home" && !turn) || page === "library") && ready && (
+          <div className="resume">
+            <div className="row">
+              <h2>
+                {page === "library"
+                  ? t("Memories", "记忆库")
+                  : saved.length
+                    ? t("If you feel like it", "有兴致的话，聊聊这些")
+                    : t("Your space", "你的空间")}
+              </h2>
+              <button onClick={() => go("inbox")}>
+                {t("Inbox", "待确认")} · {pending.length} →
+              </button>
+            </div>
+            {page === "home" && (
+              <div id="topic-list">
+                {topics.length > 0 && (
+                  <p className="fine">
+                    {t(
+                      "Preview only · Nothing goes to the model until you choose an action.",
+                      "点击仅预览 · 选择行动后才发送给模型。",
+                    )}
+                  </p>
+                )}
+                <div className="tiles">
+                  {topics
+                    .slice(0, expanded ? topics.length : 3)
+                    .map(({ ref, label, disclosure }) => (
+                      <button
+                        key={ref.memoryId}
+                        onClick={() => previewTopic(ref)}
+                      >
+                        <i />
+                        <b>
+                          {invitation(label, mood, t)}
+                          <span className="topic-excerpt">{label}</span>
+                          <small>
+                            {disclosure === "summary"
+                              ? t("Preview summary", "预览摘要")
+                              : t("Preview full text", "预览全文")}
+                          </small>
+                        </b>
+                        →
+                      </button>
+                    ))}
+                  {!topics.length && saved.length > 0 && (
+                    <button onClick={() => open("")}>
+                      <i />
+                      <b>
+                        {t("Your memories are private", "记忆仅自己可见")}
+                        <small>
+                          {t("Manage access in Memories", "在记忆库管理授权")}
+                        </small>
+                      </b>
+                      →
+                    </button>
+                  )}
+                  {!saved.length && (
+                    <button onClick={() => start(1)}>
+                      <i />
+                      <b>
+                        {t("Start with one small win", "从一个小成就开始")}
+                        <small>{t("A guided reflection", "回顾今天")}</small>
+                      </b>
+                      →
+                    </button>
+                  )}
+                </div>
+                {topics.length > 3 && (
+                  <button
+                    aria-expanded={expanded}
+                    onClick={() => expand(!expanded)}
+                  >
+                    {expanded
+                      ? t("Show less", "收起")
+                      : t("All topics", "全部主题")}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         )}
-        {page === "Library" && (
-          <Library
-            items={memories.filter((memory) => memory.status === "confirmed")}
-            onLevel={setLevel}
-            onEmptyAction={() => setPage("Welcome")}
-          />
+        {page === "inbox" && (
+          <>
+            <h2>{t("Inbox", "待确认")}</h2>
+            {cards(pending)}
+            {!pending.length && (
+              <button onClick={() => start(0)}>
+                {t(
+                  "Nothing pending · Capture an idea",
+                  "没有待确认项 · 记录灵感",
+                )}{" "}
+                →
+              </button>
+            )}
+          </>
         )}
-        {page === "Privacy" && (
-          <Privacy
-            items={memories}
-            onDelete={async () => {
-              try {
-                await deleteAll();
-                await refresh();
-                setToast({ message: "所有 APS 应用数据已删除。", tone: "success" });
-                return true;
-              } catch (error) {
-                setToast(error instanceof StorageConflict ? { message: conflictMessage, tone: "error", conflict: true } : { message: `删除失败：${errorMessage(error)}`, tone: "error" });
-                return false;
+        {page === "insights" && (
+          <>
+            <Insights
+              entry={entry}
+              back={() => go("home")}
+              invalidate={() => {
+                setItems([]);
+                setReady(false);
+                void run(refresh);
+              }}
+              t={t}
+              mood={mood}
+              library={() => open("")}
+              remember={
+                draft
+                  ? undefined
+                  : (text) => {
+                      write(text);
+                      start(-1);
+                    }
               }
-            }}
+            />
+            {!entry && (
+              <>
+                <h2>{t("Looking back", "回望")}</h2>
+                <article className="panel">
+                  <p>
+                    {t("Confirmed memories", "已确认记忆")} · {saved.length}
+                  </p>
+                  {saved.length > 0 && (
+                    <>
+                      <h2>{saved[saved.length - 1].title}</h2>
+                      <p>
+                        {t(
+                          "Your earliest saved memory. What has changed since then?",
+                          "这是你最早保存的记忆。从那时起，什么变了？",
+                        )}
+                      </p>
+                      <button onClick={() => open(saved[saved.length - 1].id)}>
+                        {t("Revisit", "重温")} →
+                      </button>
+                    </>
+                  )}
+                  <button onClick={() => start(1)}>
+                    {t("Reflect on today", "回顾今天")} →
+                  </button>
+                </article>
+              </>
+            )}
+          </>
+        )}
+        {page === "library" && ready && (
+          <Library
+            items={saved}
+            onEmptyAction={() => start(0)}
+            onLevel={(id, l, r) =>
+              run(async () => {
+                setItems((await access(id, l, r)).memories);
+                notify(t("Access updated.", "权限已更新。"));
+              })
+            }
           />
         )}
-      </div>
+        {page === "privacy" && ready && (
+          <Privacy
+            items={items}
+            onDelete={() =>
+              run(async () => {
+                await deleteAll();
+                setItems([]);
+                setMood("curious");
+                setRest(0);
+                write("");
+                setTurn(null);
+                meter(null);
+                select("");
+                notify(t("App data deleted.", "应用数据已删除。"));
+              })
+            }
+          />
+        )}
+      </fieldset>
     </main>
   );
 }
 
-function Welcome({ onSubmit, busy }: { onSubmit: (value: string) => void; busy: boolean }) {
-  const [conversation, setConversation] = useState("");
-  const guarantees = ["原始对话默认不保存", "候选记忆必须人工确认", "AI 只能读取明确授权的内容"];
-
+function Candidate({ m, act }: { m: Memory; act: Act }) {
+  const t = useText();
+  const [edit, setEdit] = useState(false);
+  const [draft, set] = useState({
+    title: m.title,
+    content: m.content,
+    summary: m.summary,
+  });
   return (
-    <section className="welcome-page" aria-labelledby="welcome-title">
-      <div className="page-heading welcome-heading">
-        <span className="section-kicker">个人记忆控制台</span>
-        <h1 id="welcome-title">由你决定，什么值得被记住</h1>
-        <p>提交一段你主动选择的对话。Anna 会提取候选记忆，但只有经过你的审核，内容才会成为长期记忆。</p>
-      </div>
-
-      <div className="input-card">
-        <div className="card-heading">
-          <div>
-            <span className="step-label">步骤 01</span>
-            <h2>输入一段对话</h2>
-          </div>
-          <span className="transient-badge">仅用于本次提取</span>
+    <article className="memory-card suggestion">
+      <span>✦　{t("A memory worth keeping", "值得留住的记忆")}</span>
+      {edit ? (
+        <div className="form-grid">
+          {(["title", "content", "summary"] as const).map((key, i) => (
+            <label key={key}>
+              {
+                [
+                  t("Title", "标题"),
+                  t("Full text", "全文"),
+                  t("Summary for limited access", "授权摘要"),
+                ][i]
+              }
+              <textarea
+                rows={i === 1 ? 3 : 1}
+                maxLength={[120, 2000, 500][i]}
+                value={draft[key]}
+                onChange={(e) => set({ ...draft, [key]: e.target.value })}
+              />
+            </label>
+          ))}
         </div>
-        <label className="sr-only" htmlFor="conversation-input">待提取的对话</label>
-        <textarea
-          id="conversation-input"
-          value={conversation}
-          onChange={(event) => setConversation(event.target.value)}
-          placeholder="粘贴或输入一段对话。开发和测试请仅使用合成数据。"
-          rows={7}
-        />
-        {window.anna && <p className="panel-description">
-          提取会消耗 Anna 模型额度。短对话实测参考：同一合成样本在 Gemini 3 Flash Preview 上约 0.104–0.110 Anna Host 计量单位／次。实际用量取决于模型和输入输出，不是账单报价。
-        </p>}
-        <div className="input-footer">
-          <span>{conversation.trim().length} 个字符</span>
-          <button
-            className="button button-primary"
-            type="button"
-            disabled={busy || conversation.trim().length < 8}
-            onClick={() => onSubmit(conversation)}
-          >
-            {busy ? "正在提取…" : "提取候选记忆"}
-          </button>
-        </div>
-      </div>
-
-      <ul className="privacy-promises" aria-label="隐私保证">
-        {guarantees.map((guarantee) => (
-          <li key={guarantee}><span aria-hidden="true">✓</span>{guarantee}</li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function Review({ items, onAct, onNext }: { items: Memory[]; onAct: (id: string, action: "confirm" | "reject", patch?: Partial<Memory>, expectedRevision?: number) => void; onNext: () => void }) {
-  return (
-    <section aria-label="审核候选记忆">
-      <PageHeading kicker="步骤 02" title="审核候选记忆" description="逐条核对、编辑并决定。AI 无权替你确认长期记忆。" />
-      {items.length === 0 ? (
-        <EmptyState title="没有待审核的候选" description="新的候选记忆会出现在这里。你也可以继续查看已经确认的记忆。" actionLabel="查看记忆库" onAction={onNext} />
       ) : (
-        <div className="card-list">
-          {items.map((memory, index) => <CandidateEditor key={memory.id} memory={memory} index={index + 1} onAct={onAct} />)}
-        </div>
+        <>
+          <h2>{draft.title}</h2>
+          <p>{draft.content}</p>
+          <small>
+            {t("Summary", "摘要")} · {draft.summary}
+          </small>
+        </>
       )}
-    </section>
-  );
-}
-
-function CandidateEditor({ memory, index, onAct }: { memory: Memory; index: number; onAct: (id: string, action: "confirm" | "reject", patch?: Partial<Memory>, expectedRevision?: number) => void }) {
-  const [draftRevision] = useState(memory.revision);
-  const [title, setTitle] = useState(memory.title);
-  const [content, setContent] = useState(memory.content);
-  const [summary, setSummary] = useState(memory.summary);
-
-  return (
-    <article className="memory-card review-card">
-      <div className="memory-card-header">
-        <div><span className="candidate-number">候选 {String(index).padStart(2, "0")}</span><span className="status-badge">等待确认</span></div>
-        <span className="access-lock">默认不允许 AI 读取</span>
-      </div>
-      <div className="form-grid">
-        <label>记忆标题<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-        <label>完整内容<textarea value={content} onChange={(event) => setContent(event.target.value)} rows={4} /></label>
-        <label>最小摘要<span className="field-hint">选择“仅摘要”时，Anna 只会看到这里的内容</span><textarea value={summary} onChange={(event) => setSummary(event.target.value)} rows={3} /></label>
-      </div>
-      <div className="card-actions">
-        <button className="button button-danger-ghost" type="button" onClick={() => onAct(memory.id, "reject", undefined, memory.revision)}>拒绝</button>
-        <button className="button button-primary" type="button" onClick={() => onAct(memory.id, "confirm", { title, content, summary }, draftRevision)}>确认记忆</button>
+      <p className="lock">
+        {t(
+          "Private by default · Future AI access is off",
+          "默认私密 · 未授权 AI 后续读取",
+        )}
+      </p>
+      <div className="actions">
+        <button
+          className="button button-primary"
+          disabled={Object.values(draft).some((v) => !v.trim())}
+          onClick={() => act(m.id, "confirm", draft, m.revision)}
+        >
+          {t("Remember this", "记住这件事")}
+        </button>
+        <button onClick={() => setEdit(!edit)}>
+          {edit ? t("Preview", "预览") : t("Edit", "编辑")}
+        </button>
+        <button onClick={() => act(m.id, "reject", undefined, m.revision)}>
+          {t("Reject", "拒绝")}
+        </button>
       </div>
     </article>
   );
 }
-
-function Library({ items, onLevel, onEmptyAction }: { items: Memory[]; onLevel: (id: string, level: AccessLevel, expectedRevision?: number) => void; onEmptyAction: () => void }) {
+function Library({
+  items,
+  onLevel,
+  onEmptyAction,
+}: {
+  items: Memory[];
+  onLevel: (id: string, level: AccessLevel, expectedRevision?: number) => void;
+  onEmptyAction: () => void;
+}) {
+  const t = useText();
+  const [sky, setSky] = useState(true);
+  const ACCESS_OPTIONS = [
+    {
+      value: "allowed",
+      label: t("Full text", "允许全文"),
+      description: t(
+        "Anna can read relevant full content.",
+        "Anna 可读取相关全文。",
+      ),
+    },
+    {
+      value: "summary-only",
+      label: t("Summary", "仅摘要"),
+      description: t("Only your summary is shared.", "只分享摘要。"),
+    },
+    {
+      value: "denied",
+      label: t("Private", "不允许"),
+      description: t("Excluded from AI context.", "不进入 AI 上下文。"),
+    },
+  ] as const;
   return (
-    <section aria-label="记忆库">
-      <PageHeading kicker="步骤 03" title="记忆库" description="这里仅展示你已经确认的长期记忆。你可以随时调整 Anna 的读取权限。" />
+    <section aria-label={t("Memories", "记忆库")}>
+      {items.length > 0 && (
+        <button
+          className="trySky"
+          aria-expanded={sky}
+          onClick={() => setSky(!sky)}
+        >
+          {sky ? t("List only", "只看列表") : t("Show galaxy", "显示星图")}
+        </button>
+      )}
+      {sky && (
+        <Galaxy
+          items={items}
+          t={t}
+          show={(id) => {
+            const el = document.getElementById(id);
+            el?.focus();
+            el?.scrollIntoView({ block: "start" });
+          }}
+        />
+      )}
       {items.length === 0 ? (
-        <EmptyState title="还没有已确认的记忆" description="先提交一段合成对话，并在审核页确认候选记忆。" actionLabel="输入对话" onAction={onEmptyAction} />
+        <EmptyState
+          title={t("Your first memory starts here", "还没有已确认的记忆")}
+          description={t(
+            "Share a thought and choose what to keep.",
+            "先提交一段合成对话，并在审核页确认候选记忆。",
+          )}
+          actionLabel={t("Start writing", "输入对话")}
+          onAction={onEmptyAction}
+        />
       ) : (
         <div className="card-list">
           {items.map((memory) => (
-            <article className="memory-card library-card" key={memory.id}>
+            <article
+              id={memory.id}
+              tabIndex={-1}
+              className="memory-card library-card"
+              key={memory.id}
+            >
               <div className="memory-card-header">
-                <div><span className="confirmed-dot" aria-hidden="true" /> <span className="confirmed-label">已确认</span></div>
-                <span className="memory-date">更新于 {new Date(memory.updatedAt).toLocaleDateString("zh-CN")}</span>
+                <div>
+                  <span className="confirmed-dot" aria-hidden="true" />{" "}
+                  <span className="confirmed-label">
+                    {t("Confirmed", "已确认")}
+                  </span>
+                </div>
+                <span className="memory-date">
+                  {t("Updated ", "更新于 ")}
+                  {new Date(memory.updatedAt).toLocaleDateString(
+                    t("en", "zh-CN"),
+                  )}
+                </span>
               </div>
               <h2>{memory.title}</h2>
               <p className="memory-content">{memory.content}</p>
-              <div className="summary-box"><span>最小摘要</span><p>{memory.summary}</p></div>
+              <div className="summary-box">
+                <span>{t("Summary", "最小摘要")}</span>
+                <p>{memory.summary}</p>
+              </div>
               <fieldset className="access-fieldset">
-                <legend>Anna 访问级别</legend>
+                <legend>{t("Anna access", "Anna 访问级别")}</legend>
                 <div className="segmented-control">
                   {ACCESS_OPTIONS.map((option) => (
                     <button
                       key={option.value}
                       type="button"
-                      className={memory.aiAccess === option.value ? "is-selected" : ""}
-                      onClick={() => onLevel(memory.id, option.value, memory.revision)}
+                      className={
+                        memory.aiAccess === option.value ? "is-selected" : ""
+                      }
+                      onClick={() =>
+                        onLevel(memory.id, option.value, memory.revision)
+                      }
                       aria-pressed={memory.aiAccess === option.value}
-                    >{option.label}</button>
+                    >
+                      {option.label}
+                    </button>
                   ))}
                 </div>
-                <p>{ACCESS_OPTIONS.find((option) => option.value === memory.aiAccess)?.description ?? "未知权限会按不允许处理"}</p>
+                <p>
+                  {ACCESS_OPTIONS.find(
+                    (option) => option.value === memory.aiAccess,
+                  )?.description ??
+                    t("Unknown access stays private", "未知权限会按不允许处理")}
+                </p>
               </fieldset>
             </article>
           ))}
@@ -330,7 +879,14 @@ function Library({ items, onLevel, onEmptyAction }: { items: Memory[]; onLevel: 
   );
 }
 
-function Privacy({ items, onDelete }: { items: Memory[]; onDelete: () => Promise<boolean> }) {
+function Privacy({
+  items,
+  onDelete,
+}: {
+  items: Memory[];
+  onDelete: () => Promise<boolean>;
+}) {
+  const t = useText();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [task, setTask] = useState("");
@@ -345,13 +901,26 @@ function Privacy({ items, onDelete }: { items: Memory[]; onDelete: () => Promise
     try {
       setPreview(JSON.stringify(await context(task), null, 2));
     } catch (error) {
-      setPreviewError(error instanceof StorageConflict ? conflictMessage : "无法读取或记录授权预览，请稍后重试。");
+      setPreviewError(
+        error instanceof StorageConflict
+          ? t("Refresh and retry.", "请刷新后重试。")
+          : t(
+              "Preview unavailable. Try again.",
+              "无法读取或记录授权预览，请稍后重试。",
+            ),
+      );
     } finally {
       setPreviewPending(false);
     }
   }
-  const confirmedCount = items.filter((item) => item.status === "confirmed").length;
-  const authorizedCount = items.filter((item) => item.status === "confirmed" && (item.aiAccess === "allowed" || item.aiAccess === "summary-only")).length;
+  const confirmedCount = items.filter(
+    (item) => item.status === "confirmed",
+  ).length;
+  const authorizedCount = items.filter(
+    (item) =>
+      item.status === "confirmed" &&
+      (item.aiAccess === "allowed" || item.aiAccess === "summary-only"),
+  ).length;
 
   async function exportData() {
     const blob = new Blob([await exportAll()], { type: "application/json" });
@@ -363,54 +932,203 @@ function Privacy({ items, onDelete }: { items: Memory[]; onDelete: () => Promise
   }
 
   return (
-    <section aria-label="隐私与授权">
-      <PageHeading kicker="步骤 04" title="隐私与授权" description="查看 APS 数据状态，并在分享给 Anna 前预览最小授权上下文。" />
+    <section aria-label={t("Privacy & access", "隐私与授权")}>
+      <PageHeading
+        kicker="Nexora"
+        title={t("Privacy & access", "隐私与授权")}
+        description={t(
+          "Check what Anna could see without sending it to a model.",
+          "查看 APS 数据状态，并在分享给 Anna 前预览最小授权上下文。",
+        )}
+      />
       <div className="privacy-grid">
         <article className="panel overview-panel">
-          <div className="panel-title-row"><h2>APS 数据概览</h2><span className="cloud-badge">云端持久化</span></div>
-          <p className="panel-description">记忆、访问设置与审计记录存储在 Anna Persistent Storage 的应用隔离空间。</p>
+          <div className="panel-title-row">
+            <h2>{t("Anna storage", "APS 数据概览")}</h2>
+            <span className="cloud-badge">{t("Cloud", "云端持久化")}</span>
+          </div>
+          <p className="panel-description">
+            {t(
+              "Memories, access settings and audit events use app-scoped Anna Persistent Storage.",
+              "记忆、访问设置与审计记录存储在 Anna Persistent Storage 的应用隔离空间。",
+            )}
+          </p>
           <dl className="stats-grid">
-            <div><dt>全部记录</dt><dd>{items.length}</dd></div>
-            <div><dt>已确认</dt><dd>{confirmedCount}</dd></div>
-            <div><dt>已授权</dt><dd>{authorizedCount}</dd></div>
+            <div>
+              <dt>{t("Records", "全部记录")}</dt>
+              <dd>{items.length}</dd>
+            </div>
+            <div>
+              <dt>{t("Confirmed", "已确认")}</dt>
+              <dd>{confirmedCount}</dd>
+            </div>
+            <div>
+              <dt>{t("Shared", "已授权")}</dt>
+              <dd>{authorizedCount}</dd>
+            </div>
           </dl>
-          <button className="button button-secondary" type="button" onClick={exportData}>导出 JSON 数据</button>
+          <button
+            className="button button-secondary"
+            type="button"
+            onClick={() =>
+              exportData().catch(() =>
+                setPreviewError(t("Export failed.", "导出失败。")),
+              )
+            }
+          >
+            {t("Export JSON", "导出 JSON 数据")}
+          </button>
         </article>
 
         <article className="panel context-panel">
-          <h2>最小授权上下文预览</h2>
-          <p className="panel-description">输入一项任务，查看 Anna 在当前权限下实际可以读取的内容。</p>
-          <label htmlFor="task-input">当前任务</label>
+          <h2>{t("Context preview", "最小授权上下文预览")}</h2>
+          <p className="panel-description">
+            {t(
+              "Enter a task to see relevant authorized content.",
+              "输入一项任务，查看 Anna 在当前权限下实际可以读取的内容。",
+            )}
+          </p>
+          <label htmlFor="task-input">{t("Task", "当前任务")}</label>
           <div className="context-input-row">
-            <input id="task-input" value={task} onChange={(event) => setTask(event.target.value)} placeholder="例如：帮我规划 Python 学习" />
-            <button className="button button-primary" type="button" disabled={previewPending || !task.trim()} onClick={runPreview}>{previewPending ? "正在生成…" : "生成预览"}</button>
+            <input
+              disabled={previewPending || deleting}
+              id="task-input"
+              value={task}
+              onChange={(event) => {
+                setTask(event.target.value);
+                setPreview("");
+              }}
+              placeholder={t(
+                "Plan my Python lessons",
+                "例如：帮我规划 Python 学习",
+              )}
+            />
+            <button
+              className="button button-primary"
+              type="button"
+              disabled={deleting || previewPending || !task.trim()}
+              onClick={runPreview}
+            >
+              {previewPending
+                ? t("Checking…", "正在生成…")
+                : t("Preview", "生成预览")}
+            </button>
           </div>
           {previewError && <p role="alert">{previewError}</p>}
-          <pre className={preview ? "context-preview" : "context-preview is-empty"}>{preview || "尚未生成。未授权的记忆不会出现在这里。"}</pre>
+          <pre
+            className={preview ? "context-preview" : "context-preview is-empty"}
+          >
+            {preview ||
+              t(
+                "Private memories are excluded.",
+                "尚未生成。未授权的记忆不会出现在这里。",
+              )}
+          </pre>
         </article>
       </div>
 
       <article className="danger-zone">
-        <div><h2>删除全部数据</h2><p>这会删除此应用在 APS 中保存的全部记忆、权限设置和审计记录。此操作无法撤销。</p></div>
-        <button className="button button-danger" type="button" onClick={() => setConfirmDelete(true)} disabled={confirmDelete}>删除全部数据</button>
-        {confirmDelete && <div role="group" aria-label="确认删除">
-          <p>确认永久删除此应用的数据？</p>
-          <button type="button" className="button button-secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>取消</button>
-          <button type="button" className="button button-danger" disabled={deleting} onClick={async () => {
-            setDeleting(true);
-            try { if (await onDelete()) setPreview(""); }
-            finally { setDeleting(false); setConfirmDelete(false); }
-          }}>{deleting ? "正在删除…" : "确认永久删除"}</button>
-        </div>}
+        <div>
+          <h2>{t("Delete all data", "删除全部数据")}</h2>
+          <p>
+            {t(
+              "Permanently delete all memories, permissions and audit events for this app.",
+              "这会删除此应用在 APS 中保存的全部记忆、权限设置和审计记录。此操作无法撤销。",
+            )}
+          </p>
+        </div>
+        <button
+          className="button button-danger"
+          type="button"
+          onClick={() => setConfirmDelete(true)}
+          disabled={confirmDelete || previewPending}
+        >
+          {t("Delete all data", "删除全部数据")}
+        </button>
+        {confirmDelete && (
+          <div role="group" aria-label={t("Confirm deletion", "确认删除")}>
+            <p>
+              {t(
+                "Permanently erase all app data?",
+                "确认永久删除此应用的数据？",
+              )}
+            </p>
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={deleting}
+              onClick={() => setConfirmDelete(false)}
+            >
+              {t("Cancel", "取消")}
+            </button>
+            <button
+              type="button"
+              className="button button-danger"
+              disabled={deleting}
+              onClick={async () => {
+                setDeleting(true);
+                try {
+                  if (await onDelete()) setPreview("");
+                } finally {
+                  setDeleting(false);
+                  setConfirmDelete(false);
+                }
+              }}
+            >
+              {deleting
+                ? t("Deleting…", "正在删除…")
+                : t("Delete permanently", "确认永久删除")}
+            </button>
+          </div>
+        )}
       </article>
     </section>
   );
 }
 
-function PageHeading({ kicker, title, description }: { kicker: string; title: string; description: string }) {
-  return <div className="page-heading"><span className="section-kicker">{kicker}</span><h1>{title}</h1><p>{description}</p></div>;
+function PageHeading({
+  kicker,
+  title,
+  description,
+}: {
+  kicker: string;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="page-heading">
+      <span className="section-kicker">{kicker}</span>
+      <h1>{title}</h1>
+      <p>{description}</p>
+    </div>
+  );
 }
 
-function EmptyState({ title, description, actionLabel, onAction }: { title: string; description: string; actionLabel: string; onAction: () => void }) {
-  return <div className="empty-state"><span className="empty-icon" aria-hidden="true">○</span><h2>{title}</h2><p>{description}</p><button className="button button-secondary" type="button" onClick={onAction}>{actionLabel}</button></div>;
+function EmptyState({
+  title,
+  description,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  description: string;
+  actionLabel: string;
+  onAction: () => void;
+}) {
+  return (
+    <div className="empty-state">
+      <span className="empty-icon" aria-hidden="true">
+        ○
+      </span>
+      <h2>{title}</h2>
+      <p>{description}</p>
+      <button
+        className="button button-secondary"
+        type="button"
+        onClick={onAction}
+      >
+        {actionLabel}
+      </button>
+    </div>
+  );
 }
