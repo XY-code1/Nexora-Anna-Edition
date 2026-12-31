@@ -30,3 +30,19 @@ export function invitation(label: string, mood: Mood, t: Translate) {
     ? t("Turn this into a plan?", "把它变成计划？")
     : t("Explore another angle?", "换个角度看看？");
 }
+
+// Compare only the short, policy-filtered labels. Each preview remains independent.
+export function sharedThread(topics: ReturnType<typeof import("../../domain/permissions").homeTopics>) {
+  const seen = new Map<string, (typeof topics)[number]>();
+  for (const topic of topics) {
+    const words = topic.label.match(/[a-z][a-z0-9+#-]{3,}|学习|设计|旅行|阅读|运动|摄影|编程|写作|音乐|创业|跑步|健身/gi) ?? [];
+    for (const word of words) {
+      const key = word.toLowerCase();
+      if (/^(this|that|with|from|have|want|would|like|prefer|about|user|their|they|when|plan|will|more|your|need|some|next|into|every|project|learning)$/.test(key)) continue;
+      const first = seen.get(key);
+      if (!first) seen.set(key, topic);
+      else if (first.ref.memoryId !== topic.ref.memoryId && first.label !== topic.label)
+        return { word, pair: [first, topic] };
+    }
+  }
+}

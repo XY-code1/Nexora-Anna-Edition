@@ -1,4 +1,4 @@
-import { invitation } from "./invitation";
+import { invitation, sharedThread } from "./invitation";
 import {
   homeTopics,
   type TopicRef,
@@ -94,6 +94,14 @@ function Space({ toggle }: { toggle: () => void }) {
   } | null>(null);
   const [expanded, expand] = useState(false);
   const topics = homeTopics(items);
+  const link = sharedThread(topics);
+  const featured = topics.length ? topics[rest < 0 ? 0 : rest % topics.length] : undefined;
+  const voices = {
+    tired: t("Let’s take it slow.", "慢一点也没关系。"),
+    curious: t("What caught your eye today?", "今天有什么让你眼前一亮？"),
+    focused: t("What’s the one thing that matters right now?", "眼下最值得做的一件事是什么？"),
+    chat: t("How’s your day been, really?", "今天过得怎么样？说点心里话吧。"),
+  };
   useEffect(() => {
     if (page !== "insights") setEntry(null);
   }, [page]);
@@ -297,6 +305,7 @@ function Space({ toggle }: { toggle: () => void }) {
               <>
                 <MemoryCore
                   busy={busy}
+                  mood={mood}
                   calm={mood === "tired"}
                   length={draft.length}
                   label={t("Tap for inspiration", "点击获取灵感")}
@@ -306,13 +315,10 @@ function Space({ toggle }: { toggle: () => void }) {
                       : ask((prompt + 1) % prompts.length)
                   }
                 />
-                <h1>{greeting}</h1>
-                <div key={prompt} className="question" aria-live="polite">
-                  {mood === "tired"
-                    ? t("No need to type.", "不用打字，歇一会儿。")
-                    : (prompts[prompt] ??
-                      t("What’s on your mind?", "想聊点什么？"))}
-                </div>
+                <p className="hello">{busy ? t("One moment…", "稍等一下…") : draft.trim() ? t("Still a draft · Nothing sent", "仍是草稿 · 尚未发送") : greeting}</p>
+                <h1 key={mood + prompt} className="voice" aria-live="polite">
+                  {mood === "tired" ? voices.tired : prompts[prompt] ?? voices[mood]}
+                </h1>
               </>
             ) : (
               <div className="thread">
@@ -352,7 +358,7 @@ function Space({ toggle }: { toggle: () => void }) {
                       onClick={() => {
                         setMood(m);
                         setRest(0);
-                        ask([-1, 2, 0, 1][i]);
+                        ask(-1);
                       }}
                     >
                       {
@@ -366,6 +372,18 @@ function Space({ toggle }: { toggle: () => void }) {
                     </button>
                   ),
                 )}
+              </div>
+            )}
+            {!turn && !draft && mood !== "tired" && featured && (
+              <div className="whisper">
+                <button onClick={() => previewTopic(featured.ref)}>
+                  <strong>{invitation(featured.label, mood, t)}</strong>
+                  <span>{featured.label}</span>
+                  <small>{t("Preview · No AI call →", "预览 · 不调用模型 →")}</small>
+                </button>
+                {topics.length > 1 && <button onClick={() => setRest((rest + 1) % topics.length)}>
+                  {t("Something else", "换个话题")}
+                </button>}
               </div>
             )}
             {!turn && mood === "tired" ? (
@@ -494,7 +512,9 @@ function Space({ toggle }: { toggle: () => void }) {
                     </div>
                   )}
                 </div>
-                {!turn && (
+                {!turn && !draft && (
+                  <details className="starters">
+                    <summary>{t("Help me get started", "不知道从哪说起？")}</summary>
                   <div className="chips">
                     {[
                       t("Save an idea", "记下灵感"),
@@ -509,6 +529,7 @@ function Space({ toggle }: { toggle: () => void }) {
                       </button>
                     ))}
                   </div>
+                  </details>
                 )}
               </>
             )}
@@ -530,6 +551,15 @@ function Space({ toggle }: { toggle: () => void }) {
             </div>
             {page === "home" && (
               <div id="topic-list">
+                {link && mood !== "tired" && (
+                  <details className="thread-link">
+                    <summary>{t("Two memories mention", "两条记忆都提到了")} “{link.word}”</summary>
+                    <p>{t("Choose one to preview. They’re never sent together here.", "选一条单独预览，这里不会合并发送。")}</p>
+                    {link.pair.map(({ ref, label }) => (
+                      <button key={ref.memoryId} onClick={() => previewTopic(ref)}>{label} →</button>
+                    ))}
+                  </details>
+                )}
                 {topics.length > 0 && (
                   <p className="fine">
                     {t(

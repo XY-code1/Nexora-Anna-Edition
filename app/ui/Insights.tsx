@@ -138,6 +138,8 @@ export function Insights({
         <button onClick={back}>← {t("Back to topics", "返回主题")}</button>
       ) : (
         <MemoryCore
+          mood={mood}
+          calm={tired}
           label={t("Change prompt", "换个问题")}
           busy={pending}
           length={topic.length}
@@ -290,7 +292,7 @@ export function Insights({
             </div>
           ))}
           <div ref={beacon} className="signal" data-state={pending ? "waiting" : error ? "error" : answer ? "reply" : "idle"}>
-            <MemoryCore passive calm={tired} busy={pending} length={turns.length} label="" inspire={() => {}} />
+            <MemoryCore mood={mood} passive calm={tired} busy={pending} length={turns.length} label="" inspire={() => {}} />
             <strong role="status">{pending ? t("Thinking…", "思考中…") : error ? t("Paused", "已暂停") :
               done ? t("A good place to stop.", "今天到这里就好。") :
               answer ? t("Your turn, no rush.", "不着急，慢慢来。") : t("Ready when you are", "准备好了再开始")}</strong>

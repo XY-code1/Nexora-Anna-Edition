@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 type Props = {
   busy: boolean;
+  mood?: import("../services/insight").Mood;
   calm?: boolean;
   passive?: boolean;
   length: number;
@@ -9,14 +10,16 @@ type Props = {
   inspire: () => void;
 };
 
-export function MemoryCore({ busy, length, label, inspire, calm, passive }: Props) {
+export function MemoryCore({ busy, length, label, inspire, calm, passive, mood = "curious" }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const motion = useRef({ x: 0, y: 0, boost: 0, busy: false, calm });
+  const motion = useRef({ x: 0, y: 0, boost: 0, busy: false, calm, mood });
   useEffect(() => {
     if (motion.current.busy && !busy) motion.current.boost = 1;
     motion.current.busy = busy;
     motion.current.calm = calm;
-  }, [busy, calm]);
+    if (motion.current.mood !== mood) motion.current.boost = calm ? .3 : .9;
+    motion.current.mood = mood;
+  }, [busy, calm, mood]);
   useEffect(() => {
     if (length) motion.current.boost = 0.65;
   }, [length]);
@@ -62,14 +65,20 @@ export function MemoryCore({ busy, length, label, inspire, calm, passive }: Prop
         ctx.fillRect(u, v, 1 + c, 1 + c);
       }
       ctx.translate(x * 9, y * 6);
+      const focus = m.mood === "focused";
+      const chat = m.mood === "chat";
+      const wave = Math.sin(time * 1.6);
+      ctx.scale(focus ? .78 : 1, m.calm ? .72 : chat ? 1 + .09 * wave : 1);
       for (let j = 0; j < 3; j++) {
         ctx.save();
         ctx.rotate(
-          [-0.18, 0.19, -0.36][j] + 0.06 * Math.sin(time * 0.8 + j) + y * 0.12,
+          (focus ? (j - 1) * .07 : chat ? (j - 1) * .3 * wave : [-0.18, 0.19, -0.36][j]) + 0.06 * Math.sin(time * 0.8 + j) + y * 0.12,
         );
         const rx = Math.min(w * 0.45, radius * (3.3 - j * 0.63)),
           ry = radius * (0.45 + j * 0.1) + x * 7;
-        const color = ["#20edff", "#b886ff", "#6da7ff"][j];
+        const color = m.busy ? "#c28aff" : m.calm ? "#acacff" :
+          chat ? ["#ff9ddb", "#ac88ff", "#8aeaff"][j] :
+          focus ? "#44ffe3" : ["#20edff", "#b886ff", "#6da7ff"][j];
         ctx.strokeStyle = color;
         ctx.lineWidth = 1;
         ctx.globalAlpha = 0.32;
@@ -147,7 +156,7 @@ export function MemoryCore({ busy, length, label, inspire, calm, passive }: Prop
       document.removeEventListener("visibilitychange", restart);
     };
   }, []);
-  const classes = "core" + (busy ? " thinking" : "") + (calm ? " calm" : "");
+  const classes = "core tone-" + mood + (busy ? " thinking" : "") + (calm ? " calm" : "");
   if (passive) return (
     <div className={classes} aria-hidden="true">
       <span />
@@ -159,6 +168,7 @@ export function MemoryCore({ busy, length, label, inspire, calm, passive }: Prop
       className={classes}
       aria-label={label}
       title={label}
+      onFocus={() => { motion.current.boost = .45; }}
       onPointerMove={(e) => {
         const box = e.currentTarget.getBoundingClientRect();
         motion.current.x = (2 * (e.clientX - box.left)) / box.width - 1;

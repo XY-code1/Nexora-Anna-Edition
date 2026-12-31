@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { invitation } from "../app/ui/invitation";
+import { invitation, sharedThread } from "../app/ui/invitation";
 import { homeTopics } from "../domain/permissions";
 import { createCandidate, confirm, setAccess } from "../domain/lifecycle";
 const en = (text: string) => text;
@@ -25,4 +25,23 @@ it("does not infer an invitation from a hidden title or full text", () => {
     "What if you tried this idea?",
   );
   expect(JSON.stringify(topic)).not.toMatch(/Python|Secret/);
+});
+
+it("links independent visible excerpts without including withheld content", () => {
+  const make = (summary: string) => confirm(createCandidate({
+    title: "Secret", content: "Hidden Python detail", summary,
+  }));
+  const a = setAccess(make("Python basics"), "summary-only");
+  const b = make("Python loops");
+  expect(sharedThread(homeTopics([a,b]))).toBeUndefined();
+  expect(sharedThread(homeTopics([a,setAccess(make("Music"),"summary-only")]))).toBeUndefined();
+  const link = sharedThread(homeTopics([a,setAccess(b,"summary-only")]));
+  expect(link?.word).toBe("Python");
+  expect(JSON.stringify(link)).not.toMatch(/Hidden|Secret/);
+  expect(sharedThread(homeTopics([a,a]))).toBeUndefined();
+});
+it("recognizes a common Chinese topic in separate summaries", () => {
+  const topics = ["周末摄影", "旅行摄影"].map(summary =>
+    setAccess(confirm(createCandidate({title:"Photo", content:"Private", summary})), "summary-only"));
+  expect(sharedThread(homeTopics(topics))?.word).toBe("摄影");
 });

@@ -596,3 +596,26 @@ button.core,
   @keyframes signal-wave {from{transform:scale(.75);opacity:.7}to{transform:scale(1.32);opacity:0}}
   @keyframes signal-reply {from{filter:brightness(1.8)}to{filter:brightness(1)}}
 }
+
+.space .hello {margin:0;color:#a2b5ce;font-size:14px}
+.space h1.voice {font-size:clamp(21px,3.4vw,32px);line-height:1.25;letter-spacing:-.02em;text-wrap:balance;margin:6px auto 16px}
+.tone-chat:not(.thinking) span {filter:hue-rotate(44deg) saturate(1.25)}
+.tone-focused:not(.thinking) span {filter:hue-rotate(-36deg)}
+.tone-tired:not(.thinking) span {filter:saturate(.66) brightness(.86)}
+.whisper,.thread-link {max-width:640px;margin:14px auto;padding:8px 14px;border-radius:18px;border:1px solid #344265;background:linear-gradient(112deg,#10303d85,#30205375);text-align:left;overflow-wrap:anywhere}
+.whisper {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.whisper button:first-child {flex:1 1 260px;display:grid;min-width:0;gap:4px;text-align:left}
+.whisper span,.thread-link p {font-size:14px;color:#c0cfe1}
+.whisper small,.starters summary,.thread-link summary {color:#8ce9fa;font-size:14px}
+.thread-link button {display:block;text-align:left}
+.starters summary,.thread-link summary {cursor:pointer;padding:10px}
+@media(prefers-reduced-motion:no-preference) {
+  .voice {animation:page-in .35s ease-out}
+  .core.tone-tired:not(.thinking) {animation-duration:11s}
+  .core.tone-focused:not(.thinking)::after {animation-duration:2.6s}
+  .core.tone-chat::after {border-color:#ffa2dd}
+  .core:active span {scale:.91}
+}
+@media(prefers-reduced-motion:reduce) {
+  .guide .core,.guide .core span {animation:none!important}
+}
