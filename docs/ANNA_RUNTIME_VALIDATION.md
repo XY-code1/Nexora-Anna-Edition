@@ -120,3 +120,18 @@ Real Anna Host google/gemini-3-flash-preview, APS runtime-check, same synthetic 
 | Tired companionship | .050191571 | .040229885 | .046360153 | Just be here, Fewer words, Stay with me. No study task, second reply still directive. |
 
 12 comparable actions 0.694636015 vs 1.160536398. Extra trials: initial Curious .129501916/.131800766/.107279693 drifted; Focused .126819923/.087739464 then no LLM request; intermediate Tired .058237548/.037164751/.062452107 echoed JSON on third action. All 23 measured replies including companionship and retries: 1.572413793. No LLM calls observed on Just rest. Final comparison requests contained summary and no synthetic name. Private restored and invitation gone. Cross-language topic fallback tested with synthetic fixtures in Vitest, not a two-record APS test.
+
+## 2027-01-01 — Temporary chat → optional candidate review
+
+Real Anna Host google/gemini-3-flash-preview and real APS, nexora-memory-runtime-check. Tired mode, synthetic English data. Host quotaConsumed only, no independent billed Energy attribution.
+
+| Step | Observed | Host units |
+|---|---|---:|
+| Vent, no advice | Acknowledged fatigue and fictional project, no task | 0.040996169 |
+| Correct project name and share preference | Adopted correction and brief-example preference | 0.060536398 |
+| Recall old and new names and preference | All correct; no exercise | 0.067432950 |
+| Wrap up and edit | Chose second user turn, removed names, no model call | — |
+| Preview | Only edited preference, no project markers in extraction request. Structured candidate; no APS writes yet | 0.063601533 |
+| Send to review and reload | Inbox 5 → 6, candidate/denied, no raw input markers or project names in store, empty new chat, no model call | — |
+
+Chat total 0.168965517; including preview 0.232567050. One synthetic candidate intentionally left pending; no confirmation or access grants. Developer RPC log contains transient chat payloads, so do not share it. After run: clarified labels and quota hint, kept editor open when cleared. Automated tests cover history cap, extraction isolation, invalid results, default denial.

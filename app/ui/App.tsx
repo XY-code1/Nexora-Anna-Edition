@@ -5,6 +5,7 @@ import {
   type AuthorizedContext,
 } from "../../domain/permissions";
 import type { Mood } from "../services/insight";
+import { Chat } from "./Chat";
 import { Insights } from "./Insights";
 import { Galaxy } from "./Galaxy";
 import { MemoryCore } from "./MemoryCore";
@@ -13,6 +14,7 @@ import { useEffect, useState, useRef, createContext, useContext } from "react";
 import type { AccessLevel, Memory } from "../../domain/memory";
 import {
   access,
+  addCandidates,
   extractAndSave,
   context,
   deleteAll,
@@ -51,7 +53,7 @@ export function App() {
   );
 }
 
-type Page = "home" | "library" | "insights" | "privacy" | "inbox";
+type Page = "chat" | "home" | "library" | "insights" | "privacy" | "inbox";
 type Act = (
   id: string,
   action: "confirm" | "reject",
@@ -300,6 +302,15 @@ function Space({ toggle }: { toggle: () => void }) {
         </div>
       )}
       <fieldset className="stage" disabled={busy || !ready}>
+        {page === "chat" && (
+          <Chat t={t} tired={mood==="tired"} close={()=>go("home")} queue={candidate=>run(async()=>{
+            const next = await addCandidates([candidate]);
+            if (!next) throw Error("Empty candidate");
+            setItems(next.memories);
+            go("inbox");
+            notify(t("Ready for review · AI access off", "已放入待审核 · AI 访问已关闭"));
+          })}/>
+        )}
         {page === "home" && (
           <section className="space">
             {!turn ? (
@@ -374,6 +385,11 @@ function Space({ toggle }: { toggle: () => void }) {
                   ),
                 )}
               </div>
+            )}
+            {!turn && window.anna && !(mood === "tired" && rest < 0) && (
+              <button className="button button-primary begin-chat" onClick={()=>go("chat")}>
+                {t("Talk with me →","聊一会儿 →")}
+              </button>
             )}
             {!turn && !draft && mood !== "tired" && featured && (
               <div className="whisper">

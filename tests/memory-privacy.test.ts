@@ -184,3 +184,39 @@ it("rejects echoed request envelopes without exposing the payload",async()=>{
  expect(()=>checkReply('```json\n{"task":"private"}\n```')).toThrow()
  expect(checkReply(" 0.85 * 100 → 85 ")).toBe("0.85 * 100 → 85")
 })
+
+import { converse, previewExcerpt } from "../app/services/chat";
+it("limits live chat to two prior exchanges and never touches APS",async()=>{
+ const {complete,storage}=setup()
+ complete.mockResolvedValue({content:{text:"A quiet evening."},_meta:{quotaConsumed:.04}})
+ const history=["expired","second","third"].map(user=>({user,reply:user+" response"}))
+ const result=await converse(history,"Today was tiring.",false,true)
+ expect(result.quota).toBe(.04)
+ expect(complete.mock.calls[0][0].messages.slice(1).map((m:{content:string})=>m.content)).toEqual([
+ "second","second response","third","third response","Today was tiring."])
+ expect(storage.get).not.toHaveBeenCalled()
+ expect(storage.set).not.toHaveBeenCalled()
+})
+it("previews only edited words; separate handoff creates a private candidate",async()=>{
+ const {complete,storage}=setup()
+ const edited="I prefer short examples for synthetic Python lessons."
+ const row={title:"Learning preference",content:"Prefers brief Python examples",summary:"Brief examples"}
+ complete.mockResolvedValue({content:{text:JSON.stringify({candidates:[row,{...row,content:edited}]})}})
+ const candidates=await previewExcerpt(edited,()=>{})
+ expect(complete.mock.calls[0][0].messages.slice(1)).toEqual([{role:"user",content:edited}])
+ expect(candidates).toEqual([row])
+ expect(storage.set).not.toHaveBeenCalled()
+ await addCandidates(candidates)
+ const [item]=await list()
+ expect(item).toMatchObject({status:"candidate",aiAccess:"denied"})
+ expect(await context("Python")).toEqual([])
+ expect(await exportAll()).not.toContain(edited)
+})
+it("does not write on invalid preview or empty chat",async()=>{
+ const {complete,storage}=setup()
+ await expect(converse([]," ",false,false)).rejects.toThrow()
+ expect(complete).not.toHaveBeenCalled()
+ complete.mockResolvedValue({content:{text:"bad JSON"}})
+ await expect(previewExcerpt("Synthetic message",()=>{})).rejects.toThrow()
+ expect(storage.set).not.toHaveBeenCalled()
+})
