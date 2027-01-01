@@ -150,3 +150,16 @@ Real APS, nexora-memory-runtime-check, google/gemini-3-flash-preview. English co
 | Extract correction alone | Timeline and learning candidates, no linked note in request | 0.134482759 |
 
 Six calls: 0.519923372. No synthetic name in observed LLM requests. Only the timeline was sent to review. A second APS window still showed 2027, inbox 6 → 7. Restored Private. Old window blocked send without another LLM request; Harness also logged session errors. Stale synthetic proposal remains pending, confirmation disabled. No live replacement performed. Automated tests cover explicit replacement, rejection, default denial, reauthorization, stale revisions and detached history. Post-run clarification of storage wording in UI/system message and sample estimate; not remeasured.
+
+## 2027-01-01 — Local recommendations and optional change reminders
+
+Real Anna Host google/gemini-3-flash-preview, APS, nexora-memory-runtime-check. One synthetic Python/2027 record temporarily set to Summary. Reported quotaConsumed, not billed Energy; developer usage page required sign-in.
+
+| Step | Observation | Host units |
+|---|---|---:|
+| Type Python, hide suggestion, send | No note attached, answer Unknown | 0.023754789 |
+| Same question in a fresh chat, tap suggested summary then Send | Preview preserved draft and did not dispatch LLM. Answer 2027 | 0.052873563 |
+| Change project year to 2028 | Acknowledged 2028, extra explanation despite brevity request. Optional Review change / Not this time appeared | 0.101532567 |
+| Review change, edit, explicitly preview | Correct prefill; no extra LLM before preview. Proposal reflected 2028. No linked note in extraction request | 0.076628352 |
+
+Four replies total 0.254789272. No synthetic name observed in any LLM request. Cancelled preview, inbox remained 7, stored year still 2027. Restored Private and reloaded: same draft produced no suggestion. Journey showed first confirmation 2026-12-30 and zero approved updates despite access changes. Nonzero update milestones covered by synthetic unit tests only. APS reads/audit writes can still occur without an LLM call; one preview took longer than the initial UI wait.

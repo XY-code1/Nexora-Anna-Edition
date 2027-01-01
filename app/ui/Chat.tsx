@@ -3,17 +3,19 @@ import type { CandidateDraft } from "../../domain/memory";
 import type { homeTopics, TopicRef } from "../../domain/permissions";
 import { ChangedAccess } from "../services/insight";
 import { converse, previewSelection, type Selection, previewExcerpt, type Exchange } from "../services/chat";
+import { recommend, possibleChange } from "./signals";
 import { MemoryCore } from "./MemoryCore";
 
 type Props = {
   t: (en:string, zh:string) => string;
   tired: boolean;
+  firstVisit: boolean;
   close: () => void;
   topics: ReturnType<typeof homeTopics>;
   queue: (candidate: CandidateDraft, target?:TopicRef) => Promise<boolean>;
 };
 
-export function Chat({t,tired,close,queue,topics}: Props) {
+export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
   const [turns,setTurns] = useState<Exchange[]>([]);
   const [draft,write] = useState("");
   const [ending,end] = useState(false);
@@ -22,30 +24,42 @@ export function Chat({t,tired,close,queue,topics}: Props) {
   const [rows,show] = useState<CandidateDraft[] | null>(null);
   const [cost,meter] = useState<number>();
   const [waiting,wait] = useState(false);
+  const [attaching,attach] = useState(false);
+  const [slow,delay] = useState(false);
+  useEffect(()=>{
+    if (!attaching) return;
+    const handle = setTimeout(()=>delay(true),1800);
+    return ()=>clearTimeout(handle);
+  },[attaching]);
   const [failed,fail] = useState(false);
   const [selection,choose] = useState<Selection>();
   const [changed,mark] = useState(false);
+  const [muted,mute] = useState(false);
+  const [dismissed,dismiss] = useState(false);
+  const last = turns.at(-1)?.user ?? "";
+  const nudge = selection && !ending && !dismissed && !draft && !waiting && possibleChange(selection.note.text,last);
+  const suggestions = !selection && !turns.length && !muted && !changed ? recommend(draft,topics) : [];
   const sourceLabel = selection?.note.disclosure === "summary" ? t("Summary only","仅摘要") : t("Full text","全文");
   function detach() {
     choose(undefined); setTurns([]); end(false); select(""); setEditing(false);
   }
   async function pick(ref: TopicRef) {
-    if (waiting || turns.length) return;
-    wait(true); mark(false); fail(false);
-    try { choose(await previewSelection(ref)) }
+    if (waiting || attaching || turns.length) return;
+    attach(true); delay(false); mark(false); fail(false);
+    try { choose(await previewSelection(ref)); requestAnimationFrame(()=>input.current?.focus({preventScroll:true})); }
     catch { detach(); mark(true) }
-    finally { wait(false) }
+    finally { attach(false) }
   }
   const anchor = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     anchor.current?.scrollIntoView({block:"nearest"});
-  },[turns,waiting,ending,rows]);
+  },[turns,waiting,ending,rows,selection]);
   function select(text:string) {
     setEditing(true); edit(text); show(null); fail(false); meter(undefined);
   }
   async function submit() {
-    if (waiting || !draft.trim()) return;
+    if (waiting || attaching || !draft.trim()) return;
     wait(true); fail(false); mark(false);
     try {
       const next = await converse(turns,draft,t("en","zh")==="zh",tired,selection);
@@ -73,7 +87,7 @@ export function Chat({t,tired,close,queue,topics}: Props) {
       <p>{selection.note.text}</p>
       <small>{t("Chat does not edit this memory. Wrap up to propose changes for review.","聊天不会修改记忆。结束时可提议更新，需另行确认。")}</small>
       <button onClick={detach}>{turns.length ? t("Detach & clear thread","解除关联并清空对话") : t("Remove","移除")}</button>
-    </div> : !turns.length && <details className="recall">
+    </div> : !turns.length && topics.length>0 && !attaching && <details className="recall">
       <summary>{t("Add one memory · optional","选一条记忆 · 可选")}</summary>
       <p>{t("Preview here. Nothing goes to Anna until Send. Selection ends when you leave.", "先预览，点击发送后才交给 Anna。离开即取消选择。")}</p>
       {!topics.length && <p>{t("No shared memories. Grant access in Memories first.", "暂无可用记忆，请先在记忆库中授权。")}</p>}
@@ -81,7 +95,7 @@ export function Chat({t,tired,close,queue,topics}: Props) {
         {topic.label} · {topic.disclosure==="summary" ? t("Summary","摘要") : t("Full text","全文")}
       </button>)}
     </details>}
-    {!turns.length && <h2>{tired ? t("No need to fix anything.","不用急着解决什么。") : t("What’s been on your mind?","最近在想什么？")}</h2>}
+    {!turns.length && !selection && !attaching && <h2>{tired ? t("No need to fix anything.","不用急着解决什么。") : t("What’s been on your mind?","最近在想什么？")}</h2>}
     {turns.map(({user,reply,quota},i)=><div key={i}>
       <p className="bubble">{user}</p>
       {selection && <details className="recall">
@@ -92,8 +106,8 @@ export function Chat({t,tired,close,queue,topics}: Props) {
       <div className="insight-answer">{reply}<p className="fine">Host · {quota?.toFixed(6) ?? "—"}</p></div>
     </div>)}
     <div className="signal">
-      <MemoryCore passive mood={tired?"tired":"chat"} calm={tired} length={draft.length} busy={waiting} label="" inspire={()=>{}} />
-      <span role="status">{waiting ? t("Thinking…","想一想…") : ending ? t("Anything worth keeping?","有什么值得留给以后吗？") : t("Take your time.","慢慢说。")}</span>
+      <MemoryCore passive mood={tired?"tired":"chat"} calm={tired} length={draft.length} busy={waiting || attaching} label="" inspire={()=>{}} />
+      <span role="status">{attaching ? slow ? t("Still checking access. Keep typing — nothing sent.", "仍在核对权限，可以继续输入，尚未发送。") : t("Checking access… Keep typing.", "核对权限中，可继续输入。") : waiting ? ending ? t("Preparing a preview…","生成预览中…") : t("Thinking…","想一想…") : ending ? t("Anything worth keeping?","有什么值得留给以后吗？") : t("Take your time.","慢慢说。")}</span>
     </div>
     {failed && <p role="alert">{t("Couldn’t finish. Your text is still here.","没有完成，输入仍然保留。")}</p>}
     {ending ? <>
@@ -126,12 +140,37 @@ export function Chat({t,tired,close,queue,topics}: Props) {
         </article>)}
       </>}
     </> : <>
+      {nudge && <aside className="soft-change">
+        <strong>{t("Has this changed for you?", "这条记忆是不是变了？")}</strong>
+        <p>{selection.note.text}</p>
+        <small>{t("Nothing changed yet. Review your words before any extraction.", "原记忆未变。先看你说的话，再决定是否提取。")}</small>
+        <div className="chips">
+          <button onClick={()=>{select(last);end(true);dismiss(true)}}>{t("Review change","看看变化")}</button>
+          <button onClick={()=>dismiss(true)}>{t("Not this time","这次不用")}</button>
+        </div>
+      </aside>}
+      {!turns.length && !draft && !selection && !attaching && <div className="first-lines">
+        <small>{firstVisit ? t("Try a first line · Edit before sending", "试试这样开头 · 可编辑后再发") : t("Need a starting point?", "不知道从哪说起？")}</small>
+        {[
+          t("It’s been a long day. Just listen.", "今天很累，听我说说就好。"),
+          t("I have an idea I want to explore.", "我有个想法，想一起聊聊。"),
+          t("Something small made me smile today.", "今天有件小事让我笑了。"),
+        ].map(line=><button key={line} onClick={()=>{write(line);input.current?.focus()}}>{line}</button>)}
+      </div>}
+      {!attaching && suggestions.length>0 && <aside className="suggestion-strip">
+        <small>{t("Add to this chat · Not sent yet", "仅本次聊天 · 点击加入，不会发送")}</small>
+        {suggestions.map(({topic,match})=><button className="hint-pill" key={topic.ref.memoryId} onClick={()=>pick(topic.ref)}>
+          <span>＋ {topic.label}</span>
+          <small>{topic.disclosure==="summary" ? t("Summary only","仅摘要") : t("Full text","全文")} · {match || t("Related topic","相近主题")}</small>
+        </button>)}
+        <button onClick={()=>mute(true)}>{t("Hide for this chat","本次不再提示")}</button>
+      </aside>}
       <div className="composer">
         <textarea ref={input} aria-label={t("Message","聊天消息")} placeholder={t("Say what you feel…","随便聊聊…")} rows={2} value={draft} maxLength={1200} onChange={e=>write(e.target.value)}
           onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void submit()}}}/>
         <div className="tools">
           {turns.length>0 && <button disabled={!!draft.trim()} onClick={()=>{end(true);fail(false)}}>{t("Wrap up","结束聊天")}</button>}
-          <button className="button button-primary" disabled={!draft.trim()} onClick={submit}>{t("Send","发送")}</button>
+          <button className="button button-primary" disabled={attaching || !draft.trim()} onClick={submit}>{attaching ? t("Checking…","核对中…") : t("Send","发送")}</button>
         </div>
       </div>
       <p className="fine">{t("Anna receives this message and up to two prior exchanges. Uses quota (sample: 0.041–0.126 Host units per turn, not a quote). Only a selected memory is included. Last six turns stay on screen only until you leave.","会将本条消息和最近两轮对话发送给 Anna，消耗额度（样本每轮约 0.041–0.126 Host 单位，非报价）。仅附带主动选中的记忆。仅临时显示最近六轮，离开页面即清空。")}</p>

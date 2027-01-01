@@ -635,3 +635,73 @@ button.core,
 .recall summary,.recall strong {color:#92eafd;cursor:pointer}
 .recall p {white-space:pre-wrap;line-height:1.55}
 .recall button {display:block;max-width:100%;text-align:left;margin:6px 0;white-space:normal;overflow-wrap:anywhere}
+
+.soft-change,.growth {margin:12px 0;padding:12px 16px;border-radius:16px;background:linear-gradient(115deg,#132d38aa,#241c40aa);text-align:left;overflow-wrap:anywhere}
+.soft-change small,.growth time,.growth small {color:#b4c9e2}
+.soft-change .hint-pill {width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;text-align:left;margin:8px 0;border-radius:14px;border:1px solid #396777;padding:10px;color:#a4f5ff}
+.soft-change .hint-pill:hover {background:#154255}
+.growth summary {cursor:pointer;color:#9aebfc}
+.growth ol {border-left:1px solid #7c73db;margin:12px;padding-left:18px}
+.growth li {padding:6px 0}
+.growth li::marker {color:#68e7ed;content:"◆  "}
+.growth time {display:block;font-size:13px}
+
+/* A quiet, single focal point on the opening screen. */
+.sanctuary {
+  position:relative;
+  isolation:isolate;
+  padding:0 0 18px;
+  background:radial-gradient(ellipse 45% 41% at 50% 27%,#2843a82b,transparent);
+}
+.sanctuary .core {
+  height:clamp(176px,36vh,348px);
+  margin:0 auto 6px;
+  max-width:900px;
+  background:radial-gradient(ellipse closest-side,#6042c323,transparent);
+}
+.sanctuary .core span {transition:scale .36s ease,filter .36s ease}
+.sanctuary .core:hover span,.sanctuary .core:focus-visible span {scale:1.06}
+.sanctuary .hello {color:#a2b5d6;letter-spacing:.04em}
+.sanctuary .voice {font-weight:540;max-width:28ch;margin:10px auto 18px}
+.welcome-line {font-size:14px;color:#bbc9df;margin:-4px auto 18px;text-wrap:balance}
+.sanctuary .moods {gap:4px;justify-content:center;flex-wrap:wrap;margin:12px auto 18px}
+.sanctuary .moods button {border:1px solid transparent;box-shadow:none;background:transparent;color:#a8b5d3;border-radius:24px;padding:8px 13px;font-weight:450}
+.sanctuary .moods button:is([aria-pressed=true],:hover) {background:#112638;border-color:#23546b;color:#8cecff}
+.sanctuary .begin-chat {display:block;margin:8px auto;padding:13px 32px;border:0;border-radius:26px;background:linear-gradient(110deg,#72f2ff,#91c1ff 72%,#b4a7ff);color:#061323;box-shadow:0 4px 32px #488aff29;min-width:184px}
+.sanctuary .begin-chat:hover {color:#061323;filter:brightness(1.12)}
+.sanctuary .capture-toggle {color:#a9b8d3;font-size:13px;margin-top:4px}
+.sanctuary .capture-toggle:hover {color:#8cecff}
+.sanctuary .whisper {border:0;background:linear-gradient(95deg,#16344844,#26253e50);max-width:530px;margin:18px auto 4px}
+.sanctuary + .resume {max-width:680px;margin:0 auto;border-top:1px solid #26344b;padding-top:12px}
+.sanctuary + .resume .row h2 {font-size:14px;font-weight:500;color:#acbdd8}
+.aps-progress {position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#102639;color:#9cf5ff;padding:10px 18px;z-index:10;border-radius:18px;max-width:92vw;width:max-content}
+.live-chat .signal {min-height:64px}
+.first-lines,.suggestion-strip {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px;margin:12px 0}
+.first-lines small,.suggestion-strip>small {flex-basis:100%;color:#9cacca;font-size:12px}
+.first-lines button,.suggestion-strip .hint-pill {border:1px solid #43577b77;border-radius:22px;color:#d0e2ff;background:#141f3566;max-width:100%;font-size:13px;padding:10px 15px;overflow-wrap:anywhere}
+.suggestion-strip .hint-pill {display:inline-flex;flex-wrap:wrap;align-items:center;gap:7px;background:linear-gradient(105deg,#12415588,#31265088);text-align:left}
+.suggestion-strip .hint-pill small {font-size:11px;color:#9be1ed}
+.suggestion-strip>button:last-child {font-size:12px;color:#b6c4d9}
+.first-lines button:hover,.suggestion-strip .hint-pill:hover {background:#19334c;border-color:#55dbea}
+.live-chat .tools button.button-primary {margin-left:auto;margin-right:0;padding:10px 20px;font-size:14px;border-radius:22px}
+.live-chat .composer {margin-top:12px}
+.live-chat .fine {text-wrap:pretty}
+@media(max-width:560px){
+  .sanctuary .core {height:clamp(165px,29vh,248px)}
+  .sanctuary .moods button {font-size:12px;padding:8px 6px}
+  .sanctuary .moods {gap:2px}
+  .sanctuary .voice {font-size:23px}
+  .live-chat .row {gap:4px;font-size:13px}
+  .first-lines button {padding:9px 13px}
+}
+@media(max-height:580px){
+  .sanctuary .core {height:145px}
+  .sanctuary .moods {margin:6px auto}
+  .sanctuary .voice {margin:6px auto;font-size:20px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .suggestion-strip,.first-lines {animation:page-in .22s ease-out}
+}
+@media(prefers-reduced-motion:reduce){
+  .sanctuary .core span {scale:1!important}
+}

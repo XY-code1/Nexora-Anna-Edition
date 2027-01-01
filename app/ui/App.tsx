@@ -5,6 +5,7 @@ import {
   type AuthorizedContext,
 } from "../../domain/permissions";
 import type { Mood } from "../services/insight";
+import { milestones } from "./signals";
 import { Chat } from "./Chat";
 import { Insights } from "./Insights";
 import { Galaxy } from "./Galaxy";
@@ -19,10 +20,9 @@ import {
   context,
   deleteAll,
   exportAll,
-  list,
   transition,
 } from "../services/memory-api";
-import { StorageConflict } from "../services/anna-storage";
+import { loadStore, StorageConflict, type StoreData } from "../services/anna-storage";
 import type { ExtractionMetrics } from "../services/anna-llm";
 
 const Locale = createContext(false);
@@ -78,6 +78,11 @@ function Space({ toggle }: { toggle: () => void }) {
   ];
   const [page, go] = useState<Page>("home");
   const [items, setItems] = useState<Memory[]>([]);
+  const [events, setEvents] = useState<StoreData["audit"]>([]);
+  function sync(data: StoreData) {
+    setItems(data.memories);
+    setEvents(data.audit);
+  }
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [spark, flash] = useState(0);
@@ -90,6 +95,8 @@ function Space({ toggle }: { toggle: () => void }) {
   );
   const [prompt, ask] = useState(-1);
   const [selected, select] = useState("");
+  const [capture, setCapture] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const [entry, setEntry] = useState<{
     ref: TopicRef;
@@ -109,6 +116,7 @@ function Space({ toggle }: { toggle: () => void }) {
     if (page !== "insights") setEntry(null);
   }, [page]);
   function previewTopic(ref: TopicRef) {
+    setPreviewing(true);
     void run(async () => {
       const [note] = await context(ref);
       if (!note) {
@@ -120,7 +128,7 @@ function Space({ toggle }: { toggle: () => void }) {
       }
       setEntry({ ref, note });
       go("insights");
-    });
+    }).finally(()=>setPreviewing(false));
   }
   const saved = items.filter((m) => m.status === "confirmed").reverse();
   const pending = items.filter((m) => m.status === "candidate").reverse();
@@ -137,6 +145,7 @@ function Space({ toggle }: { toggle: () => void }) {
   ];
   function start(i: number) {
     if (mood === "tired") setMood("curious");
+    setCapture(true);
     ask(i);
     setTurn(null);
     meter(null);
@@ -144,7 +153,7 @@ function Space({ toggle }: { toggle: () => void }) {
     requestAnimationFrame(() => input.current?.focus());
   }
   async function refresh() {
-    setItems(await list());
+    sync(await loadStore());
     setReady(true);
     fail("");
   }
@@ -197,7 +206,7 @@ function Space({ toggle }: { toggle: () => void }) {
       const next = action === "replace"
         ? await confirmUpdate(id, revision!, patch as import("../../domain/memory").CandidateDraft)
         : await transition(id, action, patch, revision);
-      setItems(next.memories);
+      sync(next);
       if (action !== "reject") flash((n) => n + 1);
       notify(
         action !== "reject"
@@ -239,7 +248,7 @@ function Space({ toggle }: { toggle: () => void }) {
         </div>
       )}
       <header className="skybar">
-        <button className="wordmark" disabled={busy} onClick={() => start(-1)}>
+        <button className="wordmark" disabled={busy} onClick={() => {setCapture(false);setTurn(null);ask(-1);go("home")}}>
           <svg
             width="42"
             height="32"
@@ -303,18 +312,19 @@ function Space({ toggle }: { toggle: () => void }) {
           </button>
         </div>
       )}
+      {previewing && <div className="aps-progress" role="status">{t("Checking access in APS… Nothing sent to AI.", "正在核对 APS 权限…尚未发送给 AI。")}</div>}
       <fieldset className="stage" disabled={busy || !ready}>
         {page === "chat" && (
-          <Chat topics={topics} t={t} tired={mood==="tired"} close={()=>go("home")} queue={(candidate,target)=>run(async()=>{
+          <Chat firstVisit={items.length===0} topics={topics} t={t} tired={mood==="tired"} close={()=>go("home")} queue={(candidate,target)=>run(async()=>{
             const next = target ? await proposeUpdate(target,candidate) : await addCandidates([candidate]);
             if (!next) throw Error("Empty candidate");
-            setItems(next.memories);
+            sync(next);
             go("inbox");
             notify(t("Ready for review · AI access off", "已放入待审核 · AI 访问已关闭"));
           })}/>
         )}
         {page === "home" && (
-          <section className="space">
+          <section className={turn ? "space" : "space sanctuary"}>
             {!turn ? (
               <>
                 <MemoryCore
@@ -322,17 +332,14 @@ function Space({ toggle }: { toggle: () => void }) {
                   mood={mood}
                   calm={mood === "tired"}
                   length={draft.length}
-                  label={t("Tap for inspiration", "点击获取灵感")}
-                  inspire={() =>
-                    mood === "tired"
-                      ? setRest((rest + 1) % breaks.length)
-                      : ask((prompt + 1) % prompts.length)
-                  }
+                  label={window.anna ? t("Start a conversation","开始聊天") : t("Try a prompt","试试引导问题")}
+                  inspire={() => window.anna ? go("chat") : start((prompt+1)%prompts.length)}
                 />
                 <p className="hello">{busy ? t("One moment…", "稍等一下…") : draft.trim() ? t("Still a draft · Nothing sent", "仍是草稿 · 尚未发送") : greeting}</p>
                 <h1 key={mood + prompt} className="voice" aria-live="polite">
                   {mood === "tired" ? voices.tired : prompts[prompt] ?? voices[mood]}
                 </h1>
+                {window.anna && ready && !items.length && <p className="welcome-line">{t("Start with a conversation. You decide what stays.", "先聊聊。留下什么，由你决定。")}</p>}
               </>
             ) : (
               <div className="thread">
@@ -449,6 +456,11 @@ function Space({ toggle }: { toggle: () => void }) {
               </article>
             ) : (
               <>
+                {!turn && window.anna && <button className="capture-toggle" aria-expanded={capture} onClick={()=>{
+                  if (capture) setCapture(false);
+                  else start(-1);
+                }}>{capture ? t("Close note","收起笔记") : draft ? t("Continue draft","继续草稿") : t("＋ Save a thought instead","＋ 只想记一件事")}</button>}
+                <div hidden={!turn && !!window.anna && !capture}>
                 <div className="composer">
                   <textarea
                     ref={input}
@@ -551,17 +563,18 @@ function Space({ toggle }: { toggle: () => void }) {
                   </div>
                   </details>
                 )}
+                </div>
               </>
             )}
           </section>
         )}
-        {((page === "home" && !turn && !(mood === "tired" && rest < 0)) || page === "library") && ready && (
+        {((page === "home" && !turn && (topics.length>1 || pending.length>0 || (topics.length && mood==="tired")) && !(mood === "tired" && rest < 0)) || page === "library") && ready && (
           <div className="resume">
             <div className="row">
               <h2>
                 {page === "library"
                   ? t("Memories", "记忆库")
-                  : saved.length
+                  : !topics.length ? t("For later","稍后再看") : saved.length
                     ? t("If you feel like it", "有兴致的话，聊聊这些")
                     : t("Your space", "你的空间")}
               </h2>
@@ -569,7 +582,7 @@ function Space({ toggle }: { toggle: () => void }) {
                 {t("Inbox", "待确认")} · {pending.length} →
               </button>
             </div>
-            {page === "home" && (
+            {page === "home" && topics.length>0 && (topics.length>1 || mood==="tired") && (
               <div id="topic-list">
                 {link && mood !== "tired" && (
                   <details className="thread-link">
@@ -609,28 +622,6 @@ function Space({ toggle }: { toggle: () => void }) {
                         →
                       </button>
                     ))}
-                  {!topics.length && saved.length > 0 && (
-                    <button onClick={() => open("")}>
-                      <i />
-                      <b>
-                        {t("Your memories are private", "记忆仅自己可见")}
-                        <small>
-                          {t("Manage access in Memories", "在记忆库管理授权")}
-                        </small>
-                      </b>
-                      →
-                    </button>
-                  )}
-                  {!saved.length && (
-                    <button onClick={() => start(1)}>
-                      <i />
-                      <b>
-                        {t("Start with one small win", "从一个小成就开始")}
-                        <small>{t("A guided reflection", "回顾今天")}</small>
-                      </b>
-                      →
-                    </button>
-                  )}
                 </div>
                 {topics.length > 3 && (
                   <button
@@ -667,7 +658,7 @@ function Space({ toggle }: { toggle: () => void }) {
               entry={entry}
               back={() => go("home")}
               invalidate={() => {
-                setItems([]);
+                setItems([]); setEvents([]);
                 setReady(false);
                 void run(refresh);
               }}
@@ -713,12 +704,12 @@ function Space({ toggle }: { toggle: () => void }) {
           </>
         )}
         {page === "library" && ready && (
-          <Library
+          <Library events={events}
             items={saved}
             onEmptyAction={() => start(0)}
             onLevel={(id, l, r) =>
               run(async () => {
-                setItems((await access(id, l, r)).memories);
+                sync(await access(id, l, r));
                 notify(t("Access updated.", "权限已更新。"));
               })
             }
@@ -730,7 +721,7 @@ function Space({ toggle }: { toggle: () => void }) {
             onDelete={() =>
               run(async () => {
                 await deleteAll();
-                setItems([]);
+                setItems([]); setEvents([]);
                 setMood("curious");
                 setRest(0);
                 write("");
@@ -819,10 +810,11 @@ function Candidate({ m, act, original }: { m: Memory; act: Act; original?: Memor
   );
 }
 function Library({
-  items,
+  events, items,
   onLevel,
   onEmptyAction,
 }: {
+  events: StoreData["audit"];
   items: Memory[];
   onLevel: (id: string, level: AccessLevel, expectedRevision?: number) => void;
   onEmptyAction: () => void;
@@ -910,6 +902,7 @@ function Library({
                 <span>{t("Summary", "最小摘要")}</span>
                 <p>{memory.summary}</p>
               </div>
+              <Growth events={events} id={memory.id}/>
               <fieldset className="access-fieldset">
                 <legend>{t("Anna access", "Anna 访问级别")}</legend>
                 <div className="segmented-control">
@@ -1196,4 +1189,18 @@ function EmptyState({
       </button>
     </div>
   );
+}
+
+function Growth({events,id}:{events:StoreData["audit"];id:string}) {
+  const t=useText();
+  const trail=milestones(events,id);
+  if (!trail.length) return null;
+  return <details className="growth">
+    <summary>{t("Memory journey","记忆足迹")} · {trail.filter(e=>e.updated).length} {t("updates","次更新")}</summary>
+    <ol>{trail.map(step=><li key={step.id}>
+      <strong>{step.updated ? t("You approved a change","你确认了更新") : t("You first kept this","你第一次确认")}</strong>
+      <time dateTime={step.at}>{new Date(step.at).toLocaleString(t("en","zh-CN"))}</time>
+    </li>)}</ol>
+    <small>{t("Only confirmed milestones. No older text is stored here.","只展示已确认的节点，这里不保存旧正文。")}</small>
+  </details>;
 }
