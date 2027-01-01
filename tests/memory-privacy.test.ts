@@ -275,3 +275,25 @@ it("refuses a stale proposal after a change in another session",async()=>{
  await expect(confirmUpdate(p.id,p.revision,replacement)).rejects.toThrow()
  expect((await list())[0].summary).toBe("Python 2027")
 })
+
+import {prepareRead} from "../app/services/chat";
+it("overlaps the read with typing but still requires an audited conditional write",async()=>{
+ const {storage,link}=await linkedFixture()
+ storage.get.mockClear();storage.set.mockClear()
+ prepareRead(link);prepareRead(link)
+ expect(storage.get).toHaveBeenCalledTimes(1)
+ expect(storage.set).not.toHaveBeenCalled()
+ await converse([],"What year?",false,false,link)
+ expect(storage.get).toHaveBeenCalledTimes(1)
+ expect(storage.set).toHaveBeenCalledWith(expect.objectContaining({if_match:expect.any(String)}))
+ expect((storage.set.mock.calls[0][0].value as {audit:{action:string}[]}).audit.at(-1)?.action).toBe("context.read")
+})
+it.each(["revoke","delete"])("blocks stale prefetched access after %s",async mode=>{
+ const {complete,link}=await linkedFixture()
+ prepareRead(link)
+ if(mode==="delete") await deleteAll()
+ else await access(link.ref.memoryId,"denied")
+ await expect(converse([],"What year?",false,false,link)).rejects.toBeInstanceOf(ChangedAccess)
+ expect(complete).not.toHaveBeenCalled()
+ if(mode==="delete") expect(await list()).toEqual([])
+})

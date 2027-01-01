@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CandidateDraft } from "../../domain/memory";
 import type { homeTopics, TopicRef } from "../../domain/permissions";
 import { ChangedAccess } from "../services/insight";
-import { converse, previewSelection, type Selection, previewExcerpt, type Exchange } from "../services/chat";
+import { prepareRead, discardRead, converse, previewSelection, type Selection, previewExcerpt, type Exchange } from "../services/chat";
 import { recommend, possibleChange } from "./signals";
 import { MemoryCore } from "./MemoryCore";
 
@@ -33,6 +33,18 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
   },[attaching]);
   const [failed,fail] = useState(false);
   const [selection,choose] = useState<Selection>();
+  const [model,setModel] = useState(false);
+  const hasDraft = !!draft.trim();
+  useEffect(()=>{
+    if (!selection || !hasDraft || waiting || ending) return;
+    prepareRead(selection);
+    return ()=>discardRead(selection);
+  }, [selection,hasDraft,waiting,ending]);
+  useEffect(()=>{
+    if (!waiting || !model) return;
+    const timer = setTimeout(()=>delay(true),3500);
+    return ()=>clearTimeout(timer);
+  },[waiting,model]);
   const [changed,mark] = useState(false);
   const [muted,mute] = useState(false);
   const [dismissed,dismiss] = useState(false);
@@ -53,16 +65,17 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
   const anchor = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    anchor.current?.scrollIntoView({block:"nearest"});
+    const pane = anchor.current;
+    if (pane) pane.scrollTop = turns.length ? pane.scrollHeight : 0;
   },[turns,waiting,ending,rows,selection]);
   function select(text:string) {
     setEditing(true); edit(text); show(null); fail(false); meter(undefined);
   }
   async function submit() {
     if (waiting || attaching || !draft.trim()) return;
-    wait(true); fail(false); mark(false);
+    wait(true); setModel(false); delay(false); fail(false); mark(false);
     try {
-      const next = await converse(turns,draft,t("en","zh")==="zh",tired,selection);
+      const next = await converse(turns,draft,t("en","zh")==="zh",tired,selection,()=>setModel(true));
       setTurns([...turns.slice(-5),next]); write("");
       requestAnimationFrame(()=>input.current?.focus({preventScroll:true}));
     } catch (e) {
@@ -76,11 +89,12 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
     try { show(await previewExcerpt(excerpt,m=>meter(m.quotaConsumed))) }
     catch { fail(true) } finally { wait(false) }
   }
-  return <fieldset className="guide live-chat" disabled={waiting}>
+  return <fieldset className={ending ? "guide live-chat" : "guide live-chat docked"} disabled={waiting}>
     <div className="row">
       <strong>{t("Temporary chat · Anna", "临时聊天 · Anna")}</strong>
       <button onClick={close}>{t("Clear & leave","清空并离开")}</button>
     </div>
+    <div className="chat-history" ref={anchor} tabIndex={0} aria-label={t("Conversation","聊天记录")} role="region">
     {changed && <p role="alert">{t("Memory unavailable or changed. Nothing sent. The linked thread was cleared. Refresh Home before selecting again.", "记忆不可用或已变化，未发送，已清除关联对话。请刷新首页再选。")}</p>}
     {selection ? <div className="recall">
       <strong>{t("Included on each send","每次发送都会附带")} · {sourceLabel}</strong>
@@ -103,11 +117,12 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
         <p>{selection.note.text}</p>
         <small>{t("You chose this memory for this chat. This shows what was sent, not how the model reasoned.", "你为本次聊天选择了这条记忆。这里只说明发送内容，不代表模型推理。")}</small>
       </details>}
-      <div className="insight-answer">{reply}<p className="fine">Host · {quota?.toFixed(6) ?? "—"}</p></div>
+      <div className="insight-answer">{reply}{quota!==undefined && <details className="turn-cost"><summary>{t("Usage","用量")}</summary>Host · {quota.toFixed(6)}</details>}</div>
     </div>)}
-    <div className="signal">
+    </div>
+    <div className="signal" data-state={waiting || attaching ? "waiting":"ready"}>
       <MemoryCore passive mood={tired?"tired":"chat"} calm={tired} length={draft.length} busy={waiting || attaching} label="" inspire={()=>{}} />
-      <span role="status">{attaching ? slow ? t("Still checking access. Keep typing — nothing sent.", "仍在核对权限，可以继续输入，尚未发送。") : t("Checking access… Keep typing.", "核对权限中，可继续输入。") : waiting ? ending ? t("Preparing a preview…","生成预览中…") : t("Thinking…","想一想…") : ending ? t("Anything worth keeping?","有什么值得留给以后吗？") : t("Take your time.","慢慢说。")}</span>
+      <span role="status">{attaching ? slow ? t("Still checking access. Keep typing — nothing sent.", "仍在核对权限，可以继续输入，尚未发送。") : t("Checking access… Keep typing.", "核对权限中，可继续输入。") : waiting ? ending ? t("Preparing a preview…","生成预览中…") : !model ? t("Checking memory access…","正在核对记忆权限…") : slow ? t("Still working on your reply…","还在整理回复，稍等一下…") : tired ? t("I’m listening…","我在听…") : t("Thinking…","正在思考…") : ending ? t("Anything worth keeping?","有什么值得留给以后吗？") : t("Take your time.","慢慢说。")}</span>
     </div>
     {failed && <p role="alert">{t("Couldn’t finish. Your text is still here.","没有完成，输入仍然保留。")}</p>}
     {ending ? <>
@@ -173,8 +188,8 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
           <button className="button button-primary" disabled={attaching || !draft.trim()} onClick={submit}>{attaching ? t("Checking…","核对中…") : t("Send","发送")}</button>
         </div>
       </div>
-      <p className="fine">{t("Anna receives this message and up to two prior exchanges. Uses quota (sample: 0.041–0.126 Host units per turn, not a quote). Only a selected memory is included. Last six turns stay on screen only until you leave.","会将本条消息和最近两轮对话发送给 Anna，消耗额度（样本每轮约 0.041–0.126 Host 单位，非报价）。仅附带主动选中的记忆。仅临时显示最近六轮，离开页面即清空。")}</p>
+      <details className="chat-privacy"><summary>{t("Temporary · Uses quota · Sharing details","临时对话 · 消耗额度 · 查看发送范围")}{selection && " · "+sourceLabel}</summary><p className="fine">{t("Anna receives this message and up to two prior exchanges. Uses quota (sample: 0.041–0.126 Host units per turn, not a quote). Only a selected memory is included. Last six turns stay on screen only until you leave.","会将本条消息和最近两轮对话发送给 Anna，消耗额度（样本每轮约 0.041–0.126 Host 单位，非报价）。仅附带主动选中的记忆。仅临时显示最近六轮，离开页面即清空。")}</p></details>
     </>}
-    <div ref={anchor}/>
+
   </fieldset>;
 }

@@ -1,3 +1,4 @@
+import { loadStore, StorageConflict } from "./anna-storage";
 import type { AuthorizedContext, TopicRef } from "../../domain/permissions";
 import { context } from "./memory-api";
 import { ChangedAccess, checkReply } from "./insight";
@@ -10,20 +11,36 @@ export async function previewSelection(ref: TopicRef): Promise<Selection> {
   return {ref,note};
 }
 
+// Hide only the read latency. Never reuse an authorization or skip the conditional audit.
+const pending = new WeakMap<Selection, Promise<Awaited<ReturnType<typeof loadStore>> | undefined>>();
+export function prepareRead(link: Selection) {
+  if (window.anna && !pending.has(link)) pending.set(link, loadStore().catch(() => undefined));
+}
+export function discardRead(link: Selection) { pending.delete(link); }
+
 export type Exchange = { source?: string; user: string; reply: string; quota?: number };
 
-export async function converse(history: Exchange[], message: string, zh: boolean, tired: boolean, selection?: Selection): Promise<Exchange> {
+export async function converse(history: Exchange[], message: string, zh: boolean, tired: boolean, selection?: Selection, onModel?: () => void): Promise<Exchange> {
   const user = message.trim();
   if (!window.anna || !user || user.length > 1200) throw Error("Invalid chat request");
   let source: string | undefined;
   let note: AuthorizedContext | undefined;
   if (selection) {
-    note = (await previewSelection(selection.ref)).note;
+    const read = pending.get(selection);
+    discardRead(selection);
+    try {
+      [note] = await context(selection.ref, await read);
+    } catch (error) {
+      if (error instanceof StorageConflict) throw new ChangedAccess();
+      throw error;
+    }
+    if (!note) throw new ChangedAccess();
     if (note.memoryId !== selection.note.memoryId || note.text !== selection.note.text ||
         note.disclosure !== selection.note.disclosure) throw new ChangedAccess();
     source = JSON.stringify([note.memoryId,selection.ref.revision,note.disclosure]);
   }
   if (history.some(turn => turn.source !== source)) throw new ChangedAccess();
+  onModel?.();
   const result = await window.anna.llm.complete({
     messages: [
       {role:"system", content: [

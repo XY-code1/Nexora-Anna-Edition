@@ -163,3 +163,23 @@ Real Anna Host google/gemini-3-flash-preview, APS, nexora-memory-runtime-check. 
 | Review change, edit, explicitly preview | Correct prefill; no extra LLM before preview. Proposal reflected 2028. No linked note in extraction request | 0.076628352 |
 
 Four replies total 0.254789272. No synthetic name observed in any LLM request. Cancelled preview, inbox remained 7, stored year still 2027. Restored Private and reloaded: same draft produced no suggestion. Journey showed first confirmation 2026-12-30 and zero approved updates despite access changes. Nonzero update milestones covered by synthetic unit tests only. APS reads/audit writes can still occur without an LLM call; one preview took longer than the initial UI wait.
+
+## 2027-01-01 — Docked desktop chat (local follow-up to 4970313)
+
+Anna Harness, real Host and APS, synthetic runtime-check fixture. Initial APS read 1.222 s. Existing inbox (7), not a fresh account. Tested first-line flow with no attached memory. Times from RPC timestamps, quotaConsumed in Host units (not verified billing Energy; developer console requested sign-in).
+
+| Interaction | Seconds | Host units | Observed |
+|---|---:|---:|---|
+| Tired starter | 5.193 | 0.044061303 | Listening response |
+| Debugging, no advice | 3.605 | 0.065900383 | No instructions offered |
+| Recall activity and constraint | 2.292 | 0.069731801 | Both correct |
+| Suggested summary preview | 2.397 | No LLM | Draft retained, typing enabled, Send blocked |
+| Send with summary | 5.251 | 0.052107280 | APS 3.534 s then model 1.716 s. Correct 2027, sentence instead of year alone |
+
+Desktop shell measured 693 px throughout. History viewport 382 px after first reply, content 421 then 634 px, final scroll offset 252 px. Private restored; after reload the same draft no longer suggested the note. No chat saved as memory. Scope excludes truly empty real APS and mobile long threads.
+
+## 2027-01-01 — Chat latency and first use
+
+Real Host + APS, runtime-check developer identity, synthetic data. Temporary external bundle changed only the storage key to an isolated unused key (exists=false), not a newly registered Anna account. Cold get 1.702 s. Tired starter showed listening feedback; reply in 4.355 s, quotaConsumed 0.040996169, no storage.set. Privacy and usage collapsed, usage expanded correctly.
+
+Standard key, same Python question as previous run. Temporary Summary preview 1.688 s, prefetched read 0.497 s before Send. Conditional audit on Send 1.169 s before LLM, then 2.261 s model; overall 3.431 s vs previous 5.251 s. Correct year, still a sentence. quotaConsumed 0.049808429. Private restored. Single observations with network variability, not billing Energy. Prefetch moves the read, not the write; an immediate send still waits for any unfinished read. Automated tests simulate stale revocation and deletion.
