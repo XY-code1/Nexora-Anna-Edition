@@ -1,3 +1,5 @@
+import { Reply } from "./Reply";
+import { useThread } from "./useThread";
 import { useEffect, useRef, useState } from "react";
 import type { CandidateDraft } from "../../domain/memory";
 import type { homeTopics, TopicRef } from "../../domain/permissions";
@@ -62,22 +64,26 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
     catch { detach(); mark(true) }
     finally { attach(false) }
   }
-  const anchor = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const pane = anchor.current;
-    if (pane) pane.scrollTop = turns.length ? pane.scrollHeight : 0;
-  },[turns,waiting,ending,rows,selection]);
+  const [serial,advance] = useState(0);
+  const thread = useThread(!ending,turns.length ? serial : 0);
+  const [arrived,signal] = useState(false);
+  useEffect(()=>{
+    if (!arrived) return;
+    const timer = setTimeout(()=>signal(false),1600);
+    return ()=>clearTimeout(timer);
+  },[arrived]);
   function select(text:string) {
     setEditing(true); edit(text); show(null); fail(false); meter(undefined);
   }
   async function submit() {
     if (waiting || attaching || !draft.trim()) return;
-    wait(true); setModel(false); delay(false); fail(false); mark(false);
+    signal(false); wait(true); setModel(false); delay(false); fail(false); mark(false);
     try {
       const next = await converse(turns,draft,t("en","zh")==="zh",tired,selection,()=>setModel(true));
+      thread.beforeReply(); advance(n=>n+1); signal(true);
       setTurns([...turns.slice(-5),next]); write("");
-      requestAnimationFrame(()=>input.current?.focus({preventScroll:true}));
+      if (thread.following.current && !window.matchMedia("(pointer: coarse)").matches) requestAnimationFrame(()=>{if(document.activeElement===document.body) input.current?.focus({preventScroll:true})});
     } catch (e) {
       if(e instanceof ChangedAccess) { detach(); mark(true) }
       else fail(true);
@@ -94,7 +100,7 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
       <strong>{t("Temporary chat · Anna", "临时聊天 · Anna")}</strong>
       <button onClick={close}>{t("Clear & leave","清空并离开")}</button>
     </div>
-    <div className="chat-history" ref={anchor} tabIndex={0} aria-label={t("Conversation","聊天记录")} role="region">
+    <div className="chat-history" ref={thread.pane} onScroll={thread.onScroll} tabIndex={0} aria-label={t("Conversation","聊天记录")} role="region">
     {changed && <p role="alert">{t("Memory unavailable or changed. Nothing sent. The linked thread was cleared. Refresh Home before selecting again.", "记忆不可用或已变化，未发送，已清除关联对话。请刷新首页再选。")}</p>}
     {selection ? <div className="recall">
       <strong>{t("Included on each send","每次发送都会附带")} · {sourceLabel}</strong>
@@ -110,19 +116,20 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
       </button>)}
     </details>}
     {!turns.length && !selection && !attaching && <h2>{tired ? t("No need to fix anything.","不用急着解决什么。") : t("What’s been on your mind?","最近在想什么？")}</h2>}
-    {turns.map(({user,reply,quota},i)=><div key={i}>
+    {turns.map(({user,reply,quota},i)=><div className="chat-turn" key={serial-turns.length+i}>
       <p className="bubble">{user}</p>
       {selection && <details className="recall">
         <summary>{t("What I shared","本轮发送的记忆")} · {sourceLabel}</summary>
         <p>{selection.note.text}</p>
         <small>{t("You chose this memory for this chat. This shows what was sent, not how the model reasoned.", "你为本次聊天选择了这条记忆。这里只说明发送内容，不代表模型推理。")}</small>
       </details>}
-      <div className="insight-answer">{reply}{quota!==undefined && <details className="turn-cost"><summary>{t("Usage","用量")}</summary>Host · {quota.toFixed(6)}</details>}</div>
+      <div className="insight-answer"><Reply text={reply}/>{quota!==undefined && <details className="turn-cost"><summary>{t("Usage","用量")}</summary>Host · {quota.toFixed(6)}</details>}</div>
     </div>)}
     </div>
-    <div className="signal" data-state={waiting || attaching ? "waiting":"ready"}>
+    <div className="signal" data-state={attaching || (waiting && !model && !ending) ? "access" : waiting ? "waiting" : arrived ? "arrived":"ready"}>
+      {!ending && thread.away && <button className="jump-latest" onClick={thread.latest} aria-label={t("Jump to latest","回到最新消息")}>↓</button>}
       <MemoryCore passive mood={tired?"tired":"chat"} calm={tired} length={draft.length} busy={waiting || attaching} label="" inspire={()=>{}} />
-      <span role="status">{attaching ? slow ? t("Still checking access. Keep typing — nothing sent.", "仍在核对权限，可以继续输入，尚未发送。") : t("Checking access… Keep typing.", "核对权限中，可继续输入。") : waiting ? ending ? t("Preparing a preview…","生成预览中…") : !model ? t("Checking memory access…","正在核对记忆权限…") : slow ? t("Still working on your reply…","还在整理回复，稍等一下…") : tired ? t("I’m listening…","我在听…") : t("Thinking…","正在思考…") : ending ? t("Anything worth keeping?","有什么值得留给以后吗？") : t("Take your time.","慢慢说。")}</span>
+      <span role="status">{attaching ? slow ? t("Still checking access. Keep typing — nothing sent.", "仍在核对权限，可以继续输入，尚未发送。") : t("Checking access… Keep typing.", "核对权限中，可继续输入。") : waiting ? ending ? t("Preparing a preview…","生成预览中…") : !model ? t("Checking memory access…","正在核对记忆权限…") : slow ? t("Still working on your reply…","还在整理回复，稍等一下…") : tired ? t("I’m listening…","我在听…") : t("Thinking…","正在思考…") : arrived && !ending ? t("Reply ready","回复已到") : ending ? t("Anything worth keeping?","有什么值得留给以后吗？") : t("Take your time.","慢慢说。")}</span>
     </div>
     {failed && <p role="alert">{t("Couldn’t finish. Your text is still here.","没有完成，输入仍然保留。")}</p>}
     {ending ? <>

@@ -183,3 +183,21 @@ Desktop shell measured 693 px throughout. History viewport 382 px after first re
 Real Host + APS, runtime-check developer identity, synthetic data. Temporary external bundle changed only the storage key to an isolated unused key (exists=false), not a newly registered Anna account. Cold get 1.702 s. Tired starter showed listening feedback; reply in 4.355 s, quotaConsumed 0.040996169, no storage.set. Privacy and usage collapsed, usage expanded correctly.
 
 Standard key, same Python question as previous run. Temporary Summary preview 1.688 s, prefetched read 0.497 s before Send. Conditional audit on Send 1.169 s before LLM, then 2.261 s model; overall 3.431 s vs previous 5.251 s. Correct year, still a sentence. quotaConsumed 0.049808429. Private restored. Single observations with network variability, not billing Energy. Prefetch moves the read, not the write; an immediate send still waits for any unfinished read. Automated tests simulate stale revocation and deletion.
+
+## 2027-01-01 — Long chat regression, 4d2e67a
+
+Real Anna Host, APS runtime-check Harness, two independent chats, synthetic Python timer, no linked memory. Seven calls per window. RPC seconds and total quotaConsumed (not billed Energy):
+
+- Desktop 960x720: 5.824 / 3.714 / 2.472 / 2.151 / 2.985 / 2.452 / 2.658; total units 0.552490.
+- Mobile simulation 390x844: 3.642 / 3.382 / 3.163 / 4.684 / 2.218 / 4.382 / 1.842; total units 0.532184.
+
+Input top stayed 564 / 688 CSS px; shell height 693 / 817 px. After first reply history viewport 397 / 496 px. Round seven retained rounds 2–7 with 1487 / 1837 px of content; no horizontal overflow; automatic bottom gap within 1 px. Thinking visible on all sends; delayed text transition not independently observed. Home scrolled history without moving input. Round six: scrolling up while waiting was interrupted by automatic bottom jump on reply. Code fences displayed literally. Both recalled five minutes after explicit correction; desktop called Orbit by the variable name orbit_timer. Not a physical mobile keyboard test.
+
+## Chat polish — local follow-up to 4d2e67a
+
+Real Host, synthetic Orbit timer, 390x844 Anna Harness. Initial regression: jumping to the top while awaiting a reply still sometimes returned to the bottom. Rechecked after sampling the scroll position before inserting a turn and stabilizing resize observation: 496px history viewport; 670px content grew to 1443px; top stayed 0. Jump to latest reached 946.67px and arrow disappeared. No horizontal panel overflow. Two fenced blocks and three list items rendered. Input top ~688px. Thinking observed. Correction from 300 to 420 seconds yielded Orbit 7 minutes, not the variable name. This is a sample, not a guarantee of model behavior. No change to the two-exchange model history or six-exchange screen limit.
+
+Pending physical keyboard acceptance (not simulated as passed): in Anna on iOS and Android, focus composer, compose Chinese via IME, select candidate without sending, submit, reopen keyboard, scroll up during reply, close keyboard and rotate. Verify Send remains accessible, last line stays visible and scroll anchor survives. Check whether Host resizes the iframe when the OS keyboard opens.
+
+### Keyboard-height regression (isolated mock SDK, not physical devices)
+Resized an iframe with a two-line Chinese draft through 390x420, 360x340, 844x280 and 390x844. At heights <=380px, hide global navigation in docked chat, keeping Clear & leave. History height increased 71 to 158px (compact) and 36 to 98px (landscape). Send bottom was 389/309/249/803px respectively, with no horizontal overflow and draft length unchanged. Real IME composition and Anna Host viewport propagation still require hardware.

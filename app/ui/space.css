@@ -740,3 +740,52 @@ button.core,
   .signal[data-state=waiting] span[role=status] {animation:chat-pulse 1.6s ease-in-out infinite alternate}
   @keyframes chat-pulse {to{color:#dbc2ff;text-shadow:0 0 12px #9476ff99}}
 }
+.app-shell:has(.docked) {
+  height:var(--chat-height,100dvh);position:relative;top:var(--chat-offset,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);container:chat / size;
+}
+.docked .chat-history {overflow-anchor:none;scrollbar-gutter:stable}
+.docked {position:relative}
+.docked button.jump-latest {
+  position:absolute;right:12px;bottom:calc(100% + 6px);z-index:2;
+  width:36px;height:36px;border:1px solid #46788e;border-radius:50%;
+  background:#122338;color:#9fefff;font-size:20px;box-shadow:0 4px 16px #03061688;
+}
+.docked button.jump-latest:is(:hover,:focus-visible) {background:#18485c;outline:2px solid #61e7ff}
+.docked .signal {position:relative}
+.reply-body {white-space:normal;line-height:1.65;overflow-wrap:anywhere;min-width:0}
+.reply-body :is(p,ul,ol,blockquote,pre) {margin:.65em 0}
+.reply-body :is(h1,h2,h3,h4,h5,h6) {font-size:1.07em;line-height:1.4;margin:1em 0 .45em}
+.reply-body > :first-child {margin-top:0}
+.reply-body > :last-child {margin-bottom:0}
+.reply-body :is(ul,ol) {padding-inline-start:1.5em}
+.reply-body blockquote {border-inline-start:2px solid #a391ea;padding-left:12px;color:#cbcfee}
+.reply-body code {font: .9em/1.6 ui-monospace,Consolas,monospace;color:#a6eef7}
+.reply-body :not(pre)>code {background:#172743;padding:2px 5px;border-radius:5px}
+.reply-body pre {background:#050b18;border:1px solid #223655;border-radius:12px;padding:12px;overflow:auto;white-space:pre;max-width:100%;text-align:left}
+.turn-cost {margin-top:8px}
+.signal[data-state=access] {color:#96dbff}
+.signal[data-state=arrived] {color:#91f6da}
+.signal[data-state=arrived] .core {filter:drop-shadow(0 0 8px #57eddf8c)}
+@media(prefers-reduced-motion:no-preference){
+  .signal,.signal .core {transition:color .24s,filter .32s,transform .32s}
+  .signal[data-state=arrived] .core {transform:scale(1.12)}
+}
+@media(max-width:640px){.docked .composer textarea {font-size:16px}}
+@container chat (max-height:540px) {
+  .docked .signal .core {display:none}
+  .docked .signal {min-height:18px;font-size:12px}
+  .docked .composer textarea {height:32px}
+  .docked .composer {padding:4px 10px}
+  .stage:has(.docked) {padding:2px 0}
+  .docked {gap:3px}
+  .docked :is(.first-lines,.suggestion-strip,.soft-change,.chat-privacy[open]) {max-height:14cqh}
+}
+
+/* Keep the conversation readable when the keyboard leaves very little height.
+   Clear & leave stays available in the thread header. */
+@container chat (max-height:380px) {
+  .skybar {display:none}
+  .docked .row {min-height:32px}
+  .docked .chat-privacy[open] {max-height:20cqh}
+}
