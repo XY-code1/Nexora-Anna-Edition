@@ -3,7 +3,7 @@ import type { homeTopics } from "../../domain/permissions";
 
 type Topics = ReturnType<typeof homeTopics>;
 const segmenter = new Intl.Segmenter("zh", {granularity:"word"});
-const skip = new Set("what where when from with this that have about would could should learning project plan goal want help please year some tell like your need time 用户 学习 计划 项目 目标 什么 如何 可以 我的 一个".split(" "));
+const skip = new Set("the and for user has are was how can but what where when from with this that have about would could should learning project plan goal want help please year some tell like your need time 用户 学习 计划 项目 目标 什么 如何 可以 我的 一个".split(" "));
 function words(text:string) {
   const parts = [...segmenter.segment(text.normalize("NFKC").toLowerCase())];
   return new Set(parts.filter(x=>x.isWordLike).map(x=>x.segment)

@@ -43,10 +43,10 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
     return ()=>discardRead(selection);
   }, [selection,hasDraft,waiting,ending]);
   useEffect(()=>{
-    if (!waiting || !model) return;
+    if (!waiting || !model || ending) return;
     const timer = setTimeout(()=>delay(true),3500);
     return ()=>clearTimeout(timer);
-  },[waiting,model]);
+  },[waiting,model,ending]);
   const [changed,mark] = useState(false);
   const [muted,mute] = useState(false);
   const [dismissed,dismiss] = useState(false);
@@ -95,6 +95,22 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
     try { show(await previewExcerpt(excerpt,m=>meter(m.quotaConsumed))) }
     catch { fail(true) } finally { wait(false) }
   }
+  const phase = attaching || (waiting && !model && !ending) ? "access"
+    : waiting ? ending ? "preview" : slow ? "long" : tired ? "listen" : "waiting"
+    : arrived && !ending ? "arrived" : "ready";
+  const feedback = () => {
+    switch (phase) {
+      case "access": return attaching
+        ? slow ? t("Still checking access. Keep typing — nothing sent.", "仍在核对权限，可继续输入，尚未发送。") : t("Checking access… Keep typing.", "核对权限中，可继续输入。")
+        : t("Checking memory access…","正在核对记忆权限…");
+      case "preview": return t("Preparing a preview…","生成预览中…");
+      case "long": return tired ? t("I’m still here with you.","我还在听。") : t("Still working on your reply…","还在整理回复…");
+      case "listen": return t("I’m listening…","我在听…");
+      case "waiting": return turns.length ? t("Thinking it through…","让我想想…") : t("Thinking…","正在思考…");
+      case "arrived": return thread.away ? t("New reply below","下方有新回复") : tired ? t("No rush.","不用着急。") : t("Reply ready","回复已到");
+      default: return ending ? t("Anything worth keeping?","有什么值得留给以后吗？") : t("Take your time.","慢慢说。");
+    }
+  };
   return <fieldset className={ending ? "guide live-chat" : "guide live-chat docked"} disabled={waiting}>
     <div className="row">
       <strong>{t("Temporary chat · Anna", "临时聊天 · Anna")}</strong>
@@ -126,10 +142,10 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
       <div className="insight-answer"><Reply text={reply}/>{quota!==undefined && <details className="turn-cost"><summary>{t("Usage","用量")}</summary>Host · {quota.toFixed(6)}</details>}</div>
     </div>)}
     </div>
-    <div className="signal" data-state={attaching || (waiting && !model && !ending) ? "access" : waiting ? "waiting" : arrived ? "arrived":"ready"}>
+    <div className="signal" data-state={phase}>
       {!ending && thread.away && <button className="jump-latest" onClick={thread.latest} aria-label={t("Jump to latest","回到最新消息")}>↓</button>}
-      <MemoryCore passive mood={tired?"tired":"chat"} calm={tired} length={draft.length} busy={waiting || attaching} label="" inspire={()=>{}} />
-      <span role="status">{attaching ? slow ? t("Still checking access. Keep typing — nothing sent.", "仍在核对权限，可以继续输入，尚未发送。") : t("Checking access… Keep typing.", "核对权限中，可继续输入。") : waiting ? ending ? t("Preparing a preview…","生成预览中…") : !model ? t("Checking memory access…","正在核对记忆权限…") : slow ? t("Still working on your reply…","还在整理回复，稍等一下…") : tired ? t("I’m listening…","我在听…") : t("Thinking…","正在思考…") : arrived && !ending ? t("Reply ready","回复已到") : ending ? t("Anything worth keeping?","有什么值得留给以后吗？") : t("Take your time.","慢慢说。")}</span>
+      <MemoryCore passive mood={tired?"tired":"chat"} calm={tired || phase==="long"} length={draft.length} busy={waiting || attaching} label="" inspire={()=>{}} />
+      <span role="status" aria-atomic="true">{feedback()}</span>
     </div>
     {failed && <p role="alert">{t("Couldn’t finish. Your text is still here.","没有完成，输入仍然保留。")}</p>}
     {ending ? <>

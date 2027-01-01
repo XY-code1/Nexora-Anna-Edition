@@ -12,9 +12,9 @@ type Props = {
 
 export function MemoryCore({ busy, length, label, inspire, calm, passive, mood = "curious" }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const motion = useRef({ x: 0, y: 0, boost: 0, busy: false, calm, mood });
+  const motion = useRef({ x: 0, y: 0, boost: 0, pace: 1, busy: false, calm, mood });
   useEffect(() => {
-    if (motion.current.busy && !busy) motion.current.boost = 1;
+    if (motion.current.busy && !busy) motion.current.boost = calm ? .22 : .65;
     motion.current.busy = busy;
     motion.current.calm = calm;
     if (motion.current.mood !== mood) motion.current.boost = calm ? .3 : .9;
@@ -46,7 +46,9 @@ export function MemoryCore({ busy, length, label, inspire, calm, passive, mood =
       if (!ctx) return;
       const dt = Math.min(0.06, (now - last) / 1000);
       last = now;
-      time += dt * (m.calm ? 0.48 : 1) * (m.busy ? 2.8 : 1 + m.boost * 2);
+      const target = m.calm ? (m.busy ? .62 : .42) : m.busy ? 1.85 : 1 + m.boost;
+      m.pace += (target - m.pace) * (1 - Math.exp(-4 * dt));
+      time += dt * m.pace;
       x += (m.x - x) * dt * 6;
       y += (m.y - y) * dt * 6;
       m.boost = Math.max(0, m.boost - dt * 1.3);
@@ -76,7 +78,7 @@ export function MemoryCore({ busy, length, label, inspire, calm, passive, mood =
         );
         const rx = Math.min(w * 0.45, radius * (3.3 - j * 0.63)),
           ry = radius * (0.45 + j * 0.1) + x * 7;
-        const color = m.busy ? "#c28aff" : m.calm ? "#acacff" :
+        const color = m.calm ? "#aebcff" : m.busy ? "#c28aff" :
           chat ? ["#ff9ddb", "#ac88ff", "#8aeaff"][j] :
           focus ? "#44ffe3" : ["#20edff", "#b886ff", "#6da7ff"][j];
         ctx.strokeStyle = color;

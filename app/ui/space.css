@@ -789,3 +789,7 @@ button.core,
   .docked .row {min-height:32px}
   .docked .chat-privacy[open] {max-height:20cqh}
 }
+.signal[data-state=listen],.signal[data-state=long] {color:#c7d6ff}
+.signal:is([data-state=listen],[data-state=long]) .core.thinking::after {animation-duration:5s;border-color:#98b6ed}
+.signal:is([data-state=listen],[data-state=long]) .core.thinking span {animation-duration:26s}
+@media(prefers-reduced-motion:reduce){.signal .core::after {animation:none!important}}

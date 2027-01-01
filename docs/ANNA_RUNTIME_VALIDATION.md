@@ -201,3 +201,29 @@ Pending physical keyboard acceptance (not simulated as passed): in Anna on iOS a
 
 ### Keyboard-height regression (isolated mock SDK, not physical devices)
 Resized an iframe with a two-line Chinese draft through 390x420, 360x340, 844x280 and 390x844. At heights <=380px, hide global navigation in docked chat, keeping Clear & leave. History height increased 71 to 158px (compact) and 36 to 98px (landscape). Send bottom was 389/309/249/803px respectively, with no horizontal overflow and draft length unchanged. Real IME composition and Anna Host viewport propagation still require hardware.
+
+## 2027-01-01 — Long-context stress and cross-window acceptance
+
+Baseline 5d3390e, real Anna Host, synthetic timer, no linked memory. One complete independent session. Previous tab disconnected after dispatching turn 8; that partial run and later QA calls are excluded. Numbers are RPC duration and quotaConsumed, not billed Energy (developer console required login).
+
+|Turn|Seconds|Host units|Observation|
+|---:|---:|---:|---|
+|1|3.444|0.041379|Orbit 5 minutes|
+|2|7.406|0.044828|Orbit 7 minutes|
+|3|3.957|0.061303|Lumen, orbit_timer, 420s, 10s|
+|4|3.085|0.044061|Acknowledged test keyword|
+|5|2.116|0.052874|Listened without advice|
+|6|3.701|0.056705|Paraphrased constraint, not exact|
+|7|2.788|0.044444|Keyword outside two-turn scope: unknown|
+|8|1.808|0.042529|Name outside scope: unknown|
+|9|2.753|0.042912|Restated facts, two sessions fit|
+|10|2.011|0.057088|Free time did not overwrite duration|
+|11|6.123|0.081609|Python used 420|
+|12|2.941|0.069732|Nova, 420|
+|13|2.208|0.055172|Previous name lowercase, new name correct|
+|14|3.021|0.050192|Nova 8|
+|15|3.454|0.057088|Nova 12s 480s|
+
+Total 0.801916 Host units. Bottom gap <=1px; textarea y 563.67px. No history expansion.
+
+After Core easing change, isolated temporary bundle with fresh APS key, real developer Host: 390x844 tired chat showed listen then arrived, excerpt preview then manual review. APS candidate denied, no tested raw-chat markers, confirmed denied, changed to summary-only. Reloaded at desktop width, selected summary. Payload omitted 2027; answer unknown. Removed isolated test data, reload returned exists=false. Display-label truncation hid Python and matched the article "the"; addressed afterwards with synthetic regression test, not re-run live. Slow-state timing, physical mobile keyboard, account billing and export not independently verified in this pass.

@@ -26,3 +26,10 @@ it("keeps timelines free of access changes, private content and unrelated events
  expect(steps.map(s=>s.updated)).toEqual([false,true]);
  expect(JSON.stringify(steps)).not.toContain("hidden");
 });
+
+it("matches meaningful words in long English summary labels, not articles",()=>{
+ const topics=homeTopics([setAccess(confirm(record("The user has a long-term goal to develop an AI Agent with Python.")),"summary-only")]);
+ expect(recommend("For my Python goal",topics)[0]?.match).toBe("python");
+ expect(recommend("What is the year?",topics)).toEqual([]);
+ expect(recommend("orchid",topics)).toEqual([]);
+});

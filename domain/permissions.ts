@@ -32,7 +32,12 @@ export function homeTopics(memories: Memory[]) {
     .flatMap((m) => {
       const note = disclose(m);
       if (!note) return [];
-      const words = Array.from(note.text.replace(/\s+/g, " ").trim());
+      const text = note.text.replace(/\s+/g, " ").trim();
+      // Remove boilerplate from long display labels only, never from shared context.
+      const label = text.length > 36
+        ? text.replace(/^the user (?:has a long-term goal to|plans to|wants to) /i, "")
+        : text;
+      const words = Array.from(label);
       return [
         {
           ref: { memoryId: m.id, revision: m.revision },
