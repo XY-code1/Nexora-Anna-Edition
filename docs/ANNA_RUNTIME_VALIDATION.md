@@ -227,3 +227,29 @@ Baseline 5d3390e, real Anna Host, synthetic timer, no linked memory. One complet
 Total 0.801916 Host units. Bottom gap <=1px; textarea y 563.67px. No history expansion.
 
 After Core easing change, isolated temporary bundle with fresh APS key, real developer Host: 390x844 tired chat showed listen then arrived, excerpt preview then manual review. APS candidate denied, no tested raw-chat markers, confirmed denied, changed to summary-only. Reloaded at desktop width, selected summary. Payload omitted 2027; answer unknown. Removed isolated test data, reload returned exists=false. Display-label truncation hid Python and matched the article "the"; addressed afterwards with synthetic regression test, not re-run live. Slow-state timing, physical mobile keyboard, account billing and export not independently verified in this pass.
+
+## 2027-01-01 — Opt-in continuity comparison after 268ff63
+
+Real Host, mobile Harness simulation. Default model history stays at two exchanges. Only the last six visible user entries can supply an optional editable quote. No linked memory used. No extra inference for matching. Inserting a quote makes it part of the current message (and subsequent two-turn history). Earlier details not quoted can still be forgotten.
+
+Round | RPC seconds | Host quotaConsumed (not billed Energy)
+---|---:|---:
+1|3.080|0.029502
+2|3.350|0.032950
+3|4.198|0.049425
+4|2.289|0.031801
+5|3.229|0.042912
+6|3.056|0.039464
+7|2.767|0.039080
+8|7.468|0.040230
+9|3.632|0.036782
+10|3.953|0.049042
+11|3.379|0.056322
+12|4.682|0.055939
+13|3.529|0.040996
+14|2.262|0.040996
+15|1.850|0.046743
+
+Compared with the earlier desktop run: 0.632184 vs 0.801916 units; mean 3.515 vs 3.388 seconds. Not a controlled speed benchmark. Zero horizontal overflow and <=1px bottom gap. R7 suggested Plum, explicit tap then Send restored it. R8 mistakenly suggested list instructions; manually substituted the original rename sentence, which worked. R6 missed exact constraints. R11 gave two lines not three. R13 preserved Lumen/Nova, R15 returned Nova 12s 480s.
+
+After filtering instructions and refining recall wording, separate four-turn real regression: 3.272/2.821/5.750/2.896 s, total 0.164368 units. Plans/advice recovered; UI suggested Rename to Lumen, tap then Send returned Lumen. No fresh 15-turn run on final patch. No physical phone detected. Developer billing required Sign In. No account Energy claim.

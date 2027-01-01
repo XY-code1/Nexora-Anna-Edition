@@ -5,7 +5,7 @@ import type { CandidateDraft } from "../../domain/memory";
 import type { homeTopics, TopicRef } from "../../domain/permissions";
 import { ChangedAccess } from "../services/insight";
 import { prepareRead, discardRead, converse, previewSelection, type Selection, previewExcerpt, type Exchange } from "../services/chat";
-import { recommend, possibleChange } from "./signals";
+import { earlierLine, recommend, possibleChange } from "./signals";
 import { MemoryCore } from "./MemoryCore";
 
 type Props = {
@@ -52,6 +52,7 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
   const [dismissed,dismiss] = useState(false);
   const last = turns.at(-1)?.user ?? "";
   const nudge = selection && !ending && !dismissed && !draft && !waiting && possibleChange(selection.note.text,last);
+  const earlier = !selection && !waiting && !muted && !changed && hasDraft ? earlierLine(draft,turns) : undefined;
   const suggestions = !selection && !turns.length && !muted && !changed ? recommend(draft,topics) : [];
   const sourceLabel = selection?.note.disclosure === "summary" ? t("Summary only","仅摘要") : t("Full text","全文");
   function detach() {
@@ -195,6 +196,14 @@ export function Chat({t,tired,close,queue,topics,firstVisit}: Props) {
           t("Something small made me smile today.", "今天有件小事让我笑了。"),
         ].map(line=><button key={line} onClick={()=>{write(line);input.current?.focus()}}>{line}</button>)}
       </div>}
+      {earlier && <aside className="suggestion-strip">
+        <small>{t("Earlier in this chat · Tap to quote, then review before sending","本次聊天 · 点选引用，核对后再发")}</small>
+        <button className="hint-pill" onClick={()=>{
+          write(t("Earlier quote: ","之前的原话：")+"“"+earlier+"”\n"+draft);
+          input.current?.focus({preventScroll:true});
+        }}>＋ {earlier}</button>
+        <button onClick={()=>mute(true)}>{t("Hide for this chat","本次不再提示")}</button>
+      </aside>}
       {!attaching && suggestions.length>0 && <aside className="suggestion-strip">
         <small>{t("Add to this chat · Not sent yet", "仅本次聊天 · 点击加入，不会发送")}</small>
         {suggestions.map(({topic,match})=><button className="hint-pill" key={topic.ref.memoryId} onClick={()=>pick(topic.ref)}>

@@ -33,3 +33,23 @@ it("matches meaningful words in long English summary labels, not articles",()=>{
  expect(recommend("What is the year?",topics)).toEqual([]);
  expect(recommend("orchid",topics)).toEqual([]);
 });
+
+import {earlierLine} from "../app/ui/signals";
+it("suggests an older correction without the unrelated sentence or model reply",()=>{
+ const turns=["Rename to Lumen. List variable","My test keyword is Plum. Reply OK only.","I am tired","What two things should you avoid?"].map(user=>({user,reply:"Secret"}));
+ expect(earlierLine("What was my test keyword?",turns)).toBe("My test keyword is Plum");
+ expect(earlierLine("What was my timer display name?",turns)).toBe("Rename to Lumen");
+ expect(earlierLine("What secret?",turns)).toBeUndefined();
+ expect(earlierLine("What was my test keyword?",turns.slice(0,3))).toBeUndefined();
+ expect(earlierLine("What was my test keyword?",[...turns,...Array(4).fill({user:"other"})])).toBeUndefined();
+});
+it("does not conflate Python and JavaScript or common filler",()=>{
+ const topics=homeTopics([setAccess(confirm(record("JavaScript project")),"summary-only")]);
+ expect(recommend("Python project",topics)).toEqual([]);
+ expect(recommend("Help with JavaScript",topics)[0]?.match).toBe("javascript");
+});
+it("selects the user correction instead of the later formatting instruction",()=>{
+ const turns=["Rename to Lumen. List variable, new name, actual and test seconds only.","My test keyword is Plum. Reply OK only.","I am tired","What two things should you avoid?","Earlier quote: “My test keyword is Plum”"].map(user=>({user}));
+ expect(earlierLine("What is my timer display name? If missing say Unknown.",turns)).toBe("Rename to Lumen");
+ expect(earlierLine("What was my budget?",[{user:"Budget is 1.75."},...turns.slice(-2)])).toBe("Budget is 1.75");
+});
