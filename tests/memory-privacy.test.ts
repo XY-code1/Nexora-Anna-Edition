@@ -220,3 +220,58 @@ it("does not write on invalid preview or empty chat",async()=>{
  await expect(previewExcerpt("Synthetic message",()=>{})).rejects.toThrow()
  expect(storage.set).not.toHaveBeenCalled()
 })
+
+import {previewSelection} from "../app/services/chat";
+import {proposeUpdate,confirmUpdate} from "../app/services/memory-api";
+async function linkedFixture(){
+ const env=setup()
+ env.complete.mockResolvedValue({content:{text:"Brief examples"}})
+ await addCandidates([{title:"Hidden name",content:"Private phrase",summary:"Python 2027"}])
+ const [m]=await list()
+ await transition(m.id,"confirm");await access(m.id,"summary-only")
+ const [topic]=homeTopics(await list())
+ const link=await previewSelection(topic.ref)
+ return {...env,link}
+}
+const replacement={title:"Updated goal",content:"Study Python for a 2028 project",summary:"Python 2028"}
+it("uses just the selected summary and blocks stale or detached history",async()=>{
+ const {complete,link}=await linkedFixture()
+ const turn=await converse([],"My goal?",false,false,link)
+ expect(JSON.stringify(complete.mock.calls)).toContain("Python 2027")
+ expect(JSON.stringify(complete.mock.calls)).not.toMatch(/Hidden name|Private phrase/)
+ await expect(converse([turn],"more",false,false)).rejects.toBeInstanceOf(ChangedAccess)
+ await access(link.ref.memoryId,"denied")
+ await expect(converse([turn],"more",false,false,link)).rejects.toBeInstanceOf(ChangedAccess)
+ expect(complete).toHaveBeenCalledTimes(1)
+})
+it("rejecting an update leaves original and access untouched",async()=>{
+ const {link}=await linkedFixture()
+ const before=(await list())[0]
+ const s=await proposeUpdate(link.ref,replacement)
+ const proposal=s.memories[1]
+ expect(proposal).toMatchObject({status:"candidate",aiAccess:"denied"})
+ await expect(transition(proposal.id,"confirm")).rejects.toThrow()
+ await transition(proposal.id,"reject")
+ expect((await list())[0]).toEqual(before)
+})
+it("replacement requires explicit approval, keeps identity, resets access and invalidates old sessions",async()=>{
+ const {link}=await linkedFixture()
+ const s=await proposeUpdate(link.ref,replacement)
+ const p=s.memories[1]
+ const next=await confirmUpdate(p.id,p.revision,replacement)
+ expect(next.memories).toHaveLength(1)
+ expect(next.memories[0]).toMatchObject({...replacement,id:link.ref.memoryId,status:"confirmed",aiAccess:"denied"})
+ expect(next.audit.some(a=>a.action==="memory.updated")).toBe(true)
+ expect(homeTopics(await list())).toEqual([])
+ await expect(previewSelection(link.ref)).rejects.toBeInstanceOf(ChangedAccess)
+ await access(link.ref.memoryId,"summary-only")
+ const fresh=await previewSelection(homeTopics(await list())[0].ref)
+ expect(fresh.note.text).toBe("Python 2028")
+})
+it("refuses a stale proposal after a change in another session",async()=>{
+ const {link}=await linkedFixture()
+ const p=(await proposeUpdate(link.ref,replacement)).memories[1]
+ await access(link.ref.memoryId,"allowed")
+ await expect(confirmUpdate(p.id,p.revision,replacement)).rejects.toThrow()
+ expect((await list())[0].summary).toBe("Python 2027")
+})

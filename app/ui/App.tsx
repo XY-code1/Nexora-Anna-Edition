@@ -14,7 +14,7 @@ import { useEffect, useState, useRef, createContext, useContext } from "react";
 import type { AccessLevel, Memory } from "../../domain/memory";
 import {
   access,
-  addCandidates,
+  addCandidates, proposeUpdate, confirmUpdate,
   extractAndSave,
   context,
   deleteAll,
@@ -56,7 +56,7 @@ export function App() {
 type Page = "chat" | "home" | "library" | "insights" | "privacy" | "inbox";
 type Act = (
   id: string,
-  action: "confirm" | "reject",
+  action: "confirm" | "reject" | "replace",
   patch?: Partial<Memory>,
   revision?: number,
 ) => void;
@@ -194,11 +194,13 @@ function Space({ toggle }: { toggle: () => void }) {
   }
   const act: Act = (id, action, patch, revision) =>
     void run(async () => {
-      const next = await transition(id, action, patch, revision);
+      const next = action === "replace"
+        ? await confirmUpdate(id, revision!, patch as import("../../domain/memory").CandidateDraft)
+        : await transition(id, action, patch, revision);
       setItems(next.memories);
-      if (action === "confirm") flash((n) => n + 1);
+      if (action !== "reject") flash((n) => n + 1);
       notify(
-        action === "confirm"
+        action !== "reject"
           ? t(
               "Saved privately. AI access is off.",
               "已私密保存，未向 AI 授权。",
@@ -208,7 +210,7 @@ function Space({ toggle }: { toggle: () => void }) {
     });
   const cards = (rows: Memory[]) =>
     rows.map((m) => (
-      <Candidate key={m.id + ":" + m.revision} m={m} act={act} />
+      <Candidate key={m.id + ":" + m.revision} m={m} original={saved.find(row=>row.id===m.replaces?.memoryId)} act={act} />
     ));
   const hour = new Date().getHours();
   const greeting =
@@ -303,8 +305,8 @@ function Space({ toggle }: { toggle: () => void }) {
       )}
       <fieldset className="stage" disabled={busy || !ready}>
         {page === "chat" && (
-          <Chat t={t} tired={mood==="tired"} close={()=>go("home")} queue={candidate=>run(async()=>{
-            const next = await addCandidates([candidate]);
+          <Chat topics={topics} t={t} tired={mood==="tired"} close={()=>go("home")} queue={(candidate,target)=>run(async()=>{
+            const next = target ? await proposeUpdate(target,candidate) : await addCandidates([candidate]);
             if (!next) throw Error("Empty candidate");
             setItems(next.memories);
             go("inbox");
@@ -745,7 +747,7 @@ function Space({ toggle }: { toggle: () => void }) {
   );
 }
 
-function Candidate({ m, act }: { m: Memory; act: Act }) {
+function Candidate({ m, act, original }: { m: Memory; act: Act; original?: Memory }) {
   const t = useText();
   const [edit, setEdit] = useState(false);
   const [draft, set] = useState({
@@ -756,6 +758,13 @@ function Candidate({ m, act }: { m: Memory; act: Act }) {
   return (
     <article className="memory-card suggestion">
       <span>✦　{t("A memory worth keeping", "值得留住的记忆")}</span>
+      {m.replaces && <section className="recall">
+        <strong>{t("Replace this entire memory?", "替换整条旧记忆？")}</strong>
+        {original && original.revision === m.replaces.revision ? <>
+          <h3>{original.title}</h3><p>{original.content}</p><small>{original.summary}</small>
+          <p>{t("Review all details below. Anything omitted will be lost. Replacement revokes AI access.", "请核对下方全部新内容。遗漏信息不会保留，替换后关闭 AI 访问。")}</p>
+        </> : <p role="alert">{t("Original changed. Reject this proposal and start again.", "原记忆已变化，请拒绝本提议后重新开始。")}</p>}
+      </section>}
       {edit ? (
         <div className="form-grid">
           {(["title", "content", "summary"] as const).map((key, i) => (
@@ -794,10 +803,10 @@ function Candidate({ m, act }: { m: Memory; act: Act }) {
       <div className="actions">
         <button
           className="button button-primary"
-          disabled={Object.values(draft).some((v) => !v.trim())}
-          onClick={() => act(m.id, "confirm", draft, m.revision)}
+          disabled={Object.values(draft).some((v) => !v.trim()) || !!(m.replaces && original?.revision !== m.replaces.revision)}
+          onClick={() => act(m.id, m.replaces ? "replace" : "confirm", draft, m.revision)}
         >
-          {t("Remember this", "记住这件事")}
+          {m.replaces ? t("Confirm replacement", "确认替换") : t("Remember this", "记住这件事")}
         </button>
         <button onClick={() => setEdit(!edit)}>
           {edit ? t("Preview", "预览") : t("Edit", "编辑")}

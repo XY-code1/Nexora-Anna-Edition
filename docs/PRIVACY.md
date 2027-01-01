@@ -37,3 +37,9 @@ Before release, verify with real APS that deletion makes the key unavailable, ex
 Talk with me sends each message and at most two preceding user/assistant pairs to Anna Host. It does not send the memory library. Six exchanges are retained in component state, discarded on leaving chat. The app does not store the transcript in APS or browser storage. This is not a claim about Anna retention: developer Harness RPC logs can display request content. Use synthetic data only.
 
 Wrap up is local. Choosing a user message and editing it is local. Preview explicitly sends only the edited excerpt for a separate extraction; no automatic submission. A verbatim-excerpt guard is not a guarantee against sensitive paraphrases: inspect all fields. Send to review writes the selected structured candidate and audit event to cloud APS; confirmation and access are separate. Existing Find memories is a separate direct extraction flow.
+
+## Optional one-memory recall
+
+Before the first turn, pick one confirmed, authorized excerpt. The selection is per chat and is never restored by default. Preview and each send read the exact revision through the audited context service. Only the authorized text (not the reference, title or other records) accompanies the usual chat payload. Removing a selection clears linked history. The source disclosure describes input, not model reasoning. Revocation blocks subsequent checks, not a request already in flight.
+
+Propose replacement queues a denied candidate referencing the old ID and revision. Owner review displays the complete original locally; it is not sent to the model. Confirm replacement replaces all three fields, retains identity, increments revision and resets access to denied in one conditional APS write. Reject leaves the original unchanged. A stale proposal cannot be applied. Explicitly grant access again to use the replacement. No automatic semantic conflict detection or silent updates.

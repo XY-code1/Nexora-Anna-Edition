@@ -135,3 +135,18 @@ Real Anna Host google/gemini-3-flash-preview and real APS, nexora-memory-runtime
 | Send to review and reload | Inbox 5 → 6, candidate/denied, no raw input markers or project names in store, empty new chat, no model call | — |
 
 Chat total 0.168965517; including preview 0.232567050. One synthetic candidate intentionally left pending; no confirmation or access grants. Developer RPC log contains transient chat payloads, so do not share it. After run: clarified labels and quota hint, kept editor open when cleared. Automated tests cover history cap, extraction isolation, invalid results, default denial.
+
+## 2027-01-01 — Explicit recall and proposed updates
+
+Real APS, nexora-memory-runtime-check, google/gemini-3-flash-preview. English conversation with one synthetic Chinese summary. Host quotaConsumed, not verified billing Energy.
+
+| Operation | Observed | Host units |
+|---|---|---:|
+| Authorized but not selected | Unknown subject and year, no note | 0.050574713 |
+| Selected Summary only | Python / 2027, disclosure expandable | 0.052873563 |
+| Reload, manually reselect | Empty thread, no selection restored; Python / 2027 again | 0.052873563 |
+| Correct year | Acknowledged 2028 | 0.103831418 |
+| Ask if saved | Used 2028 but imprecise description of storage | 0.125287356 |
+| Extract correction alone | Timeline and learning candidates, no linked note in request | 0.134482759 |
+
+Six calls: 0.519923372. No synthetic name in observed LLM requests. Only the timeline was sent to review. A second APS window still showed 2027, inbox 6 → 7. Restored Private. Old window blocked send without another LLM request; Harness also logged session errors. Stale synthetic proposal remains pending, confirmation disabled. No live replacement performed. Automated tests cover explicit replacement, rejection, default denial, reauthorization, stale revisions and detached history. Post-run clarification of storage wording in UI/system message and sample estimate; not remeasured.

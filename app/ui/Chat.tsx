@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { CandidateDraft } from "../../domain/memory";
-import { converse, previewExcerpt, type Exchange } from "../services/chat";
+import type { homeTopics, TopicRef } from "../../domain/permissions";
+import { ChangedAccess } from "../services/insight";
+import { converse, previewSelection, type Selection, previewExcerpt, type Exchange } from "../services/chat";
 import { MemoryCore } from "./MemoryCore";
 
 type Props = {
   t: (en:string, zh:string) => string;
   tired: boolean;
   close: () => void;
-  queue: (candidate: CandidateDraft) => Promise<boolean>;
+  topics: ReturnType<typeof homeTopics>;
+  queue: (candidate: CandidateDraft, target?:TopicRef) => Promise<boolean>;
 };
 
-export function Chat({t,tired,close,queue}: Props) {
+export function Chat({t,tired,close,queue,topics}: Props) {
   const [turns,setTurns] = useState<Exchange[]>([]);
   const [draft,write] = useState("");
   const [ending,end] = useState(false);
@@ -20,6 +23,19 @@ export function Chat({t,tired,close,queue}: Props) {
   const [cost,meter] = useState<number>();
   const [waiting,wait] = useState(false);
   const [failed,fail] = useState(false);
+  const [selection,choose] = useState<Selection>();
+  const [changed,mark] = useState(false);
+  const sourceLabel = selection?.note.disclosure === "summary" ? t("Summary only","仅摘要") : t("Full text","全文");
+  function detach() {
+    choose(undefined); setTurns([]); end(false); select(""); setEditing(false);
+  }
+  async function pick(ref: TopicRef) {
+    if (waiting || turns.length) return;
+    wait(true); mark(false); fail(false);
+    try { choose(await previewSelection(ref)) }
+    catch { detach(); mark(true) }
+    finally { wait(false) }
+  }
   const anchor = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -30,12 +46,15 @@ export function Chat({t,tired,close,queue}: Props) {
   }
   async function submit() {
     if (waiting || !draft.trim()) return;
-    wait(true); fail(false);
+    wait(true); fail(false); mark(false);
     try {
-      const next = await converse(turns,draft,t("en","zh")==="zh",tired);
+      const next = await converse(turns,draft,t("en","zh")==="zh",tired,selection);
       setTurns([...turns.slice(-5),next]); write("");
       requestAnimationFrame(()=>input.current?.focus({preventScroll:true}));
-    } catch {fail(true)} finally {wait(false)}
+    } catch (e) {
+      if(e instanceof ChangedAccess) { detach(); mark(true) }
+      else fail(true);
+    } finally {wait(false)}
   }
   async function preview() {
     if (waiting) return;
@@ -48,9 +67,28 @@ export function Chat({t,tired,close,queue}: Props) {
       <strong>{t("Temporary chat · Anna", "临时聊天 · Anna")}</strong>
       <button onClick={close}>{t("Clear & leave","清空并离开")}</button>
     </div>
+    {changed && <p role="alert">{t("Memory unavailable or changed. Nothing sent. The linked thread was cleared. Refresh Home before selecting again.", "记忆不可用或已变化，未发送，已清除关联对话。请刷新首页再选。")}</p>}
+    {selection ? <div className="recall">
+      <strong>{t("Included on each send","每次发送都会附带")} · {sourceLabel}</strong>
+      <p>{selection.note.text}</p>
+      <small>{t("Chat does not edit this memory. Wrap up to propose changes for review.","聊天不会修改记忆。结束时可提议更新，需另行确认。")}</small>
+      <button onClick={detach}>{turns.length ? t("Detach & clear thread","解除关联并清空对话") : t("Remove","移除")}</button>
+    </div> : !turns.length && <details className="recall">
+      <summary>{t("Add one memory · optional","选一条记忆 · 可选")}</summary>
+      <p>{t("Preview here. Nothing goes to Anna until Send. Selection ends when you leave.", "先预览，点击发送后才交给 Anna。离开即取消选择。")}</p>
+      {!topics.length && <p>{t("No shared memories. Grant access in Memories first.", "暂无可用记忆，请先在记忆库中授权。")}</p>}
+      {topics.map(topic=><button key={topic.ref.memoryId} onClick={()=>pick(topic.ref)}>
+        {topic.label} · {topic.disclosure==="summary" ? t("Summary","摘要") : t("Full text","全文")}
+      </button>)}
+    </details>}
     {!turns.length && <h2>{tired ? t("No need to fix anything.","不用急着解决什么。") : t("What’s been on your mind?","最近在想什么？")}</h2>}
     {turns.map(({user,reply,quota},i)=><div key={i}>
       <p className="bubble">{user}</p>
+      {selection && <details className="recall">
+        <summary>{t("What I shared","本轮发送的记忆")} · {sourceLabel}</summary>
+        <p>{selection.note.text}</p>
+        <small>{t("You chose this memory for this chat. This shows what was sent, not how the model reasoned.", "你为本次聊天选择了这条记忆。这里只说明发送内容，不代表模型推理。")}</small>
+      </details>}
       <div className="insight-answer">{reply}<p className="fine">Host · {quota?.toFixed(6) ?? "—"}</p></div>
     </div>)}
     <div className="signal">
@@ -78,6 +116,12 @@ export function Chat({t,tired,close,queue}: Props) {
           <strong>{row.title}</strong><p>{row.content}</p>
           <p>{t("Summary: ","摘要：")}{row.summary}</p>
           <p className="fine">{t("Only this candidate goes to APS cloud. AI access off. Review before confirming. Chat clears on transfer.","仅此候选进入 APS 云端，默认禁止 AI 读取，需另行审核确认。转入后清空聊天。")}</p>
+          {selection && <div className="recall">
+            <strong>{t("Did this change?","这条记忆有变化吗？")}</strong>
+            <p>{selection.note.text}</p>
+            <p>{t("Propose an update for review. The original stays unchanged until you confirm.", "提出更新，人工确认前不会改动原记忆。")}</p>
+            <button onClick={()=>void queue(row,selection.ref)}>{t("Propose replacement","提议替换")}</button>
+          </div>}
           <button className="button button-primary" onClick={()=>void queue(row)}>{t("Send to review","放入待审核")}</button>
         </article>)}
       </>}
@@ -90,7 +134,7 @@ export function Chat({t,tired,close,queue}: Props) {
           <button className="button button-primary" disabled={!draft.trim()} onClick={submit}>{t("Send","发送")}</button>
         </div>
       </div>
-      <p className="fine">{t("Anna receives this message and up to two prior exchanges. Uses quota (sample: 0.041–0.067 Host units per turn, not a quote). No memory library access. Last six turns stay on screen only until you leave.","会将本条消息和最近两轮对话发送给 Anna，消耗额度（样本每轮约 0.041–0.067 Host 单位，非报价）。不读取记忆库。仅临时显示最近六轮，离开页面即清空。")}</p>
+      <p className="fine">{t("Anna receives this message and up to two prior exchanges. Uses quota (sample: 0.041–0.126 Host units per turn, not a quote). Only a selected memory is included. Last six turns stay on screen only until you leave.","会将本条消息和最近两轮对话发送给 Anna，消耗额度（样本每轮约 0.041–0.126 Host 单位，非报价）。仅附带主动选中的记忆。仅临时显示最近六轮，离开页面即清空。")}</p>
     </>}
     <div ref={anchor}/>
   </fieldset>;
